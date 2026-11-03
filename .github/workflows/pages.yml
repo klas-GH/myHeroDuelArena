@@ -36,7 +36,7 @@ jobs:
       - name: Assemble the site (only what the game needs)
         run: |
           mkdir _site
-          cp index.html game.js style.css favicon.png _site/
+          cp index.html game.js feel.js balance.js style.css favicon.png manifest.json _site/
           cp -r assets _site/assets
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
