@@ -3015,8 +3015,14 @@ section("83. The defence stand");
     `the armour of a bracing fighter rises by ${Math.round(api.DEFENCE_STAND_ARMOUR * 100)}%`);
   assert(unit.hasMoved === true && unit.hasAttacked === true,
     "a bracing fighter has given up its action");
-  assert(api.canDefenceStand(unit) === false, "a fighter cannot brace twice");
-  assert(api.makeDefenceStand(unit) === false, "a second brace is refused");
+  assert(api.canDefenceStand(unit) === false, "a fighter that has braced has used its action");
+  assert(api.makeDefenceStand(unit) === false, "a second brace in the same activation is refused");
+  /* ...but bracing is an action like any other: next round it may brace again (v1.13.0). */
+  unit.hasMoved = false; unit.hasAttacked = false;
+  assert(unit.braced === true, "the stance has lasted into the next round");
+  assert(api.canDefenceStand(unit) === true, "a braced fighter may brace again on its next activation");
+  assert(api.makeDefenceStand(unit) === true, "and it does, keeping the stance");
+  assert(unit.braced === true, "the stance goes on");
 
   /* The stance lasts until the fighter acts again. */
   api.clearDefenceStand(unit);
@@ -3512,12 +3518,13 @@ section("99. Troop mode never leaves a fighter half-spent (v1.12.13)");
   api.setTurnModeId("party");
 }
 
-section("100. Troop mode passes fighters that have nothing to do (v1.12.14)");
+section("100. A round never waits on a fighter that cannot act (v1.12.14, v1.13.0)");
 
 {
   /* A chevalier boxed in by its own ranks, already braced, with no enemy in
-   * reach: it has no legal action. When it is the only fighter left, the
-   * round must not wait for it. */
+   * reach has no march and no blow, but since v1.13.0 it can always brace
+   * again: a fighter that has not acted always has something to do, so a round
+   * never waits on a fighter that cannot act. */
   const { api } = newGame();
   api.setTurnModeId("troop");
   api.startBattle();
@@ -3532,14 +3539,20 @@ section("100. Troop mode passes fighters that have nothing to do (v1.12.14)");
   place(find("footman", 1), 3, 2);
   place(find("champion"), 2, 3);
   chev.braced = true;
-  assert(api.unitHasLegalAction(chev) === false, "the boxed-in, braced chevalier has nothing it could do");
+  assert(api.getReachableCells(chev).length === 0, "the boxed-in chevalier cannot march");
+  assert(api.getValidTargets(chev).length === 0, "and has nobody to strike");
+  assert(api.canDefenceStand(chev) === true, "but a braced fighter may brace again");
+  assert(api.unitHasLegalAction(chev) === true, "so it always has something to do");
 
   for (const u of api.getTeamUnits(TEAM_BLUE)) if (u !== chev) api.markTroopActed(u);
   for (const u of api.getTeamUnits(TEAM_RED)) api.markTroopActed(u);
   const before = api.getState().roundNumber;
   api.withInstantTimers(() => api.beginPlayerTurn());
-  assert(api.getState().roundNumber === before + 1, "the round closes instead of waiting for a fighter that cannot act");
-  assert(api.getTeamUnits(TEAM_BLUE).some(u => api.unitCanActThisRound(u)), "the next round finds the azure fighters ready");
+  assert(api.getState().roundNumber === before, "the round waits for the chevalier, which can act");
+  assert(api.getState().currentTurn === "player", "and the player keeps the turn");
+  api.withInstantTimers(() => { api.selectUnit(chev.id); api.onActionIconClick("defend"); });
+  assert(api.getState().roundNumber === before + 1, "bracing spends the activation, and then the round closes");
+  assert(chev.braced === true, "and the chevalier is still standing its ground");
   api.setTurnModeId("party");
 }
 
@@ -3754,7 +3767,7 @@ section("106. The scenery: backdrop, strongholds, terrain and troop art (v1.12.1
 
   /* They stand on the two unused columns (20% each) and run from the horizon to the footer. */
   const citadel = css.match(/\.citadel \{[^}]*\}/)[0];
-  assert(/width:\s*20%/.test(citadel), "a stronghold takes the 20% of the field that is two columns");
+  assert(/width:\s*10%/.test(citadel), "a stronghold takes the one outer column of the field (10%)");
   assert(/bottom:\s*0/.test(citadel), "a stronghold runs all the way down to the footer");
   assert(/\.citadel-red \{[^}]*scaleX\(-1\)/.test(css), "the crimson stronghold is turned to face the field");
   assert(/\.terrain-outer[\s\S]*?display:\s*none/.test(css), "no terrain is drawn on the stronghold columns");
@@ -3780,6 +3793,363 @@ section("106. The scenery: backdrop, strongholds, terrain and troop art (v1.12.1
   }
   const gen = fs.readFileSync(__dirname + "/generate_scene_art.py", "utf8");
   assert(/BUILDERS\["strongholds"\]/.test(gen) && /BUILDERS\["terrain"\]/.test(gen), "the scenery generator can redraw the strongholds and the terrain");
+}
+
+section("107. Facing and the pace of a blow (v1.13.0)");
+
+{
+  /* Every picture looks right; a unit looks toward the enemy at the start. */
+  const { api } = newGame();
+  api.startBattle();
+  assert(api.defaultFacing(TEAM_BLUE) === "right" && api.defaultFacing(TEAM_RED) === "left", "armies look toward each other");
+  assert(api.getTeamUnits(TEAM_BLUE).every(u => u.facing === "right"), "azure fighters start facing right");
+  assert(api.getTeamUnits(TEAM_RED).every(u => u.facing === "left"), "crimson fighters start facing left");
+
+  const foot = unitByType(api, TEAM_BLUE, "footman");
+  foot.col = 4; foot.row = 2;
+  api.faceTowardCol(foot, 6);
+  assert(foot.facing === "right", "a unit turns toward a column ahead of it");
+  api.faceTowardCol(foot, 3);
+  assert(foot.facing === "left", "and toward a column behind it");
+  api.faceTowardCol(foot, 4);
+  assert(foot.facing === "left", "level with a column it keeps its facing");
+  api.faceTowardCol(foot, NaN);
+  assert(foot.facing === "left", "nonsense is ignored");
+  api.setFacing(foot, "sideways");
+  assert(foot.facing === "left", "only left and right are facings");
+
+  /* Marching back toward its own stronghold turns the fighter round. */
+  const walker = unitByType(api, TEAM_BLUE, "archer");
+  for (const u of [...api.getUnits().values()]) if (u !== walker) { u.alive = false; u.defeated = true; }
+  walker.col = 5; walker.row = 1; walker.hasMoved = false; walker.hasAttacked = false; walker.facing = "right";
+  api.withInstantTimers(() => api.moveUnit(walker, 4, 1));
+  assert(walker.facing === "left", "a march backward faces backward");
+  walker.hasMoved = false; walker.hasAttacked = false;
+  api.withInstantTimers(() => api.moveUnit(walker, 6, 1));
+  assert(walker.facing === "right", "a march forward faces forward");
+}
+
+{
+  /* A blow at an enemy behind turns the fighter, and the answer turns the defender to face it. */
+  const { api } = newGame();
+  api.startBattle();
+  const blade = unitByType(api, TEAM_BLUE, "footman");
+  const foe = unitByType(api, TEAM_RED, "footman");
+  for (const u of [...api.getUnits().values()]) if (u !== blade && u !== foe) { u.alive = false; u.defeated = true; }
+  blade.col = 3; blade.row = 2; foe.col = 2; foe.row = 3;
+  api.withInstantTimers(() => { api.selectUnit(blade.id); api.onAttackClick(blade.id, foe.id); });
+  assert(blade.facing === "left", "a fighter that strikes an enemy behind it turns to face it");
+  assert(foe.facing === "right", "and the defender turns to face its attacker as it answers");
+}
+
+{
+  /* The riposte reports when it is over, whether or not there was one. */
+  const { api } = newGame();
+  api.startBattle();
+  const blade = unitByType(api, TEAM_BLUE, "footman");
+  const foe = unitByType(api, TEAM_RED, "footman");
+  for (const u of [...api.getUnits().values()]) if (u !== blade && u !== foe) { u.alive = false; u.defeated = true; }
+  blade.col = 3; blade.row = 2; foe.col = 4; foe.row = 2;
+  let calls = 0;
+  const hp = blade.hp;
+  const answered = api.withInstantTimers(() => api.riposteAgainst(foe, blade, () => { calls++; }));
+  assert(answered === true && calls === 1, "an answer calls its continuation once, when it is over");
+  assert(blade.hp < hp, "and the damage has been done");
+  assert(foe.hasRipostedThisRound === true, "the answer is spent for the round");
+  const again = api.withInstantTimers(() => api.riposteAgainst(foe, blade, () => { calls++; }));
+  assert(again === false && calls === 2, "with no answer left, the continuation still runs, at once");
+}
+
+{
+  /* The pace: every beat is long enough to be seen, and the blow lands inside the lunge. */
+  const { api } = newGame();
+  assert(api.MELEE_WINDUP_MS >= 600, `the wind-up is long enough to see (${api.MELEE_WINDUP_MS} ms)`);
+  assert(api.MELEE_IMPACT_MS > 0 && api.MELEE_IMPACT_MS < api.MELEE_STRIKE_MS, "the blow lands inside the lunge, not after it");
+  assert(api.RIPOSTE_BEAT_MS >= 300, "the defender has a beat to reel before it answers");
+  assert(api.RIPOSTE_WINDUP_MS >= 300, "the answer has a wind-up of its own");
+  assert(api.RIPOSTE_RECOVER_MS >= 300, "and the game waits for the answer to finish");
+  assert(api.RANGED_DRAW_MS >= 450, "the bow is drawn visibly before it is loosed");
+}
+
+/* ---------------------------------------------------------------------------
+ * GAME FEEL (feel.js, v1.13.0): the sound engine, the effects, and how the game
+ * uses them. The engine is tested against a mock AudioContext, so these tests
+ * check that every sound builds a sane graph; the sounds themselves were also
+ * rendered offline in a browser and examined (levels, spectra).
+ * ------------------------------------------------------------------------- */
+
+const fsFeel = require("fs");
+const pathFeel = require("path");
+
+class MockParam {
+  constructor(v) { this.value = v === undefined ? 0 : v; this.targets = []; }
+  setValueAtTime(v) { this.value = v; this.targets.push(v); return this; }
+  exponentialRampToValueAtTime(v) { this.targets.push(v); return this; }
+  linearRampToValueAtTime(v) { this.targets.push(v); return this; }
+  cancelScheduledValues() { return this; }
+}
+
+class MockCtx {
+  constructor() {
+    this.currentTime = 0; this.state = "running"; this.sampleRate = 8000;
+    this.nodes = []; this.destination = { kind: "destination" };
+  }
+  make(kind, extra) {
+    const n = Object.assign({ kind, connections: [], started: false, connect(x) { this.connections.push(x); return x; }, start() { this.started = true; }, stop() {} }, extra);
+    this.nodes.push(n);
+    return n;
+  }
+  count(kind) { return this.nodes.filter(n => n.kind === kind).length; }
+  /* A browser calls onended when a sound has finished: do the same, so voices are freed. */
+  finishAll() { for (const n of this.nodes) if (typeof n.onended === "function") { n.onended(); n.onended = null; } }
+  createGain() { return this.make("gain", { gain: new MockParam(1) }); }
+  createOscillator() { return this.make("osc", { frequency: new MockParam(440), detune: new MockParam(0), type: "sine" }); }
+  createBiquadFilter() { return this.make("filter", { frequency: new MockParam(350), Q: new MockParam(1), type: "lowpass" }); }
+  createBufferSource() { return this.make("noise", { buffer: null, loop: false }); }
+  createStereoPanner() { return this.make("pan", { pan: new MockParam(0) }); }
+  createDelay() { return this.make("delay", { delayTime: new MockParam(0) }); }
+  createDynamicsCompressor() {
+    return this.make("comp", { threshold: new MockParam(), knee: new MockParam(), ratio: new MockParam(), attack: new MockParam(), release: new MockParam() });
+  }
+  createBuffer(ch, len) { return { getChannelData: () => new Float32Array(len) }; }
+  resume() { this.state = "running"; }
+}
+
+function freshFeel(withDom) {
+  delete require.cache[require.resolve("./feel.js")];
+  const saved = { document: globalThis.document, localStorage: globalThis.localStorage };
+  if (withDom) globalThis.document = withDom; else delete globalThis.document;
+  const Feel = require("./feel.js");
+  if (saved.document === undefined) { if (!withDom) { /* nothing to restore */ } }
+  return { Feel, restore() {
+    if (saved.document === undefined) delete globalThis.document; else globalThis.document = saved.document;
+    if (saved.localStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved.localStorage;
+  } };
+}
+
+section("108. The sound engine (v1.13.0)");
+
+{
+  const { Feel, restore } = freshFeel();
+  const required = ["click", "select", "deny", "step_foot", "step_horse", "step_wheels", "swing", "clash", "thud", "heavy_hit",
+    "riposte", "brace", "bow_draw", "bow_release", "arrow_whoosh", "arrow_hit", "ballista_wind", "ballista_fire", "bolt_hit",
+    "death", "ability", "levelup", "horn_player", "horn_enemy", "round", "alarm", "victory", "defeat"];
+  for (const name of required) assert(Feel.SOUND_NAMES.includes(name), `there is a sound for "${name}"`);
+
+  /* Every sound builds a sane graph on a mock context. */
+  let allBuilt = 0, insane = [];
+  for (const name of Feel.SOUND_NAMES) {
+    const ctx = new MockCtx();
+    Feel._setAudioContextFactory(() => ctx);
+    Feel.setSfx(true);
+    const ok = Feel.sfx(name);
+    const oscs = ctx.nodes.filter(n => n.kind === "osc");
+    const noises = ctx.nodes.filter(n => n.kind === "noise");
+    if (!ok || oscs.length + noises.length === 0) { insane.push(name + " (built nothing)"); continue; }
+    for (const o of oscs) for (const v of o.frequency.targets) if (!(v > 0 && Number.isFinite(v))) insane.push(name + " (bad frequency " + v + ")");
+    for (const g of ctx.nodes.filter(n => n.kind === "gain")) for (const v of g.gain.targets) if (!(v > 0 && v <= 1)) insane.push(name + " (bad gain " + v + ")");
+    allBuilt++;
+    ctx.finishAll();
+  }
+  assert(insane.length === 0, "every sound builds a sane graph" + (insane.length ? ": " + insane.slice(0, 3).join("; ") : ""));
+  assert(allBuilt === Feel.SOUND_NAMES.length, `all ${Feel.SOUND_NAMES.length} sounds were built`);
+
+  /* Switched off, it builds nothing; and the same sound is not stacked on itself. */
+  const off = new MockCtx();
+  Feel._setAudioContextFactory(() => off);
+  Feel.setSfx(false);
+  assert(Feel.sfx("clash") === false, "with effects off, nothing plays");
+  assert(off.count("osc") + off.count("noise") === 0, "and nothing is built");
+  Feel.setSfx(true);
+  const busy = new MockCtx();
+  Feel._setAudioContextFactory(() => busy);
+  busy.finishAll();
+  { const t0 = Date.now(); while (Date.now() - t0 < 60) { /* wait out the gap since "click" played above */ } }
+  assert(Feel.sfx("click") === true, "a sound plays");
+  assert(Feel.sfx("click") === false, "the same sound is not stacked on itself within a few milliseconds");
+
+  /* A sound is panned by where it happens. */
+  const pc = new MockCtx();
+  Feel._setAudioContextFactory(() => pc);
+  Feel.sfx("deny", { x: 0.0 });
+  const pan = pc.nodes.filter(n => n.kind === "pan");
+  assert(pan.length > 0 && pan[0].pan.value < -0.3, "a sound at the left edge pans left");
+
+  /* Volume is clamped and remembered. */
+  const store = {};
+  globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  Feel.setVolume(5); assert(Feel.getPrefs().volume === 1, "the volume cannot exceed 1");
+  Feel.setVolume(-3); assert(Feel.getPrefs().volume === 0, "or go below 0");
+  Feel.setVolume(0.4);
+  assert(JSON.parse(store["heroDuelArena.feel"]).volume === 0.4, "the settings are remembered");
+  Feel.setSfx(true); Feel.setVolume(0.7);
+
+  /* The mood. */
+  assert(Feel.setMood("sunset") === "sunset" && Feel.getMood() === "sunset", "a map can have a sunset mood");
+  assert(Feel.setMood("no such mood") === "noon", "an unknown mood is noon");
+  for (const m of ["noon", "morning", "overcast", "sunset"]) assert(Feel.MOOD_IDS.includes(m), `the ${m} mood exists`);
+  restore();
+}
+
+section("109. The soundtrack and the ambience (v1.13.0)");
+
+{
+  const { Feel, restore } = freshFeel();
+  const ctx = new MockCtx();
+  Feel._setAudioContextFactory(() => ctx);
+  Feel.setSfx(true); Feel.setAmbience(true); Feel.setMusic(true);
+
+  assert(Feel._scheduleMusicForTest(8) === true, "eight bars of the score can be laid out");
+  const oscs = ctx.nodes.filter(n => n.kind === "osc");
+  assert(oscs.length > 80, `the score is made of many voices (${oscs.length})`);
+  const roots = new Set(oscs.map(o => Math.round(o.frequency.targets[0])));
+  for (const root of [110, 87, 131, 98]) assert([...roots].some(r => Math.abs(r - root) <= 1), `the bass plays the root ${root} Hz (A, F, C, G)`);
+  assert(ctx.nodes.some(n => n.kind === "delay"), "the plucked notes go through an echo");
+  assert(oscs.every(o => o.frequency.targets.every(f => f > 0 && Number.isFinite(f))), "every note has a real pitch");
+
+  /* It starts, runs and stops; and it obeys the setting. */
+  const live = new MockCtx();
+  Feel._setAudioContextFactory(() => live);
+  assert(Feel.startMusic() === true && Feel.isMusicPlaying() === true, "the music starts");
+  assert(Feel.startMusic() === false, "starting it twice does nothing");
+  Feel.stopMusic(0);
+  assert(Feel.isMusicPlaying() === false, "and it stops");
+  Feel.setMusic(false);
+  assert(Feel.startMusic() === false, "with music off it does not start");
+  Feel.setMusic(true);
+
+  Feel.setAmbience(true);
+  Feel.startAmbience();
+  const loops = live.nodes.filter(n => n.kind === "noise" && n.loop);
+  assert(loops.length >= 1, "the wind is a looping bed of noise");
+  Feel.stopAmbience();
+  Feel.setIntensityTest = 0;
+  Feel.setMusicIntensity(9);
+  Feel.setMusicIntensity(0);
+  assert(Feel.isSilent() === false, "the engine is audible with its defaults");
+  Feel.setSfx(false); Feel.setAmbience(false); Feel.setMusic(false);
+  assert(Feel.isSilent() === true, "and silent when all three are off");
+  restore();
+}
+
+section("110. The effects: sparks, dust, banners and cards (v1.13.0)");
+
+{
+  class FakeEl {
+    constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.className = ""; this.parentNode = null; this._attrs = {}; this.anims = []; this.innerHTML = ""; this.textContent = ""; this.clientWidth = 800; this.clientHeight = 600; this.offsetWidth = 150; this.offsetHeight = 60; }
+    appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+    remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(x => x !== this); }
+    setAttribute(k, v) { this._attrs[k] = v; }
+    getAttribute(k) { return this._attrs[k]; }
+    addEventListener() {}
+    querySelectorAll(sel) { const cls = sel.replace(".", ""); return this.children.filter(c => c.className.split(" ").includes(cls)); }
+    animate(frames, opts) { const a = { frames, opts }; this.anims.push(a); return a; }
+  }
+  const fakeDoc = { createElement: tag => new FakeEl(tag), addEventListener() {}, removeEventListener() {} };
+  const { Feel, restore } = freshFeel(fakeDoc);
+  const field = new FakeEl("div");
+  assert(Feel.init(field) === true, "the effects attach to the field");
+  const layer = field.children[0];
+  assert(layer && layer.className === "fx-layer", "they get a layer of their own, above the fighters");
+
+  Feel.burst("spark", 50, 50);
+  assert(layer.children.length === 9, "a spark burst throws nine sparks");
+  assert(layer.children.every(c => c.className.includes("fx-spark")), "of the spark kind");
+  for (const c of layer.children.slice()) c.anims[0].onfinish();
+  assert(layer.children.length === 0 && Feel._particleCount() === 0, "and when they have flown they are removed again");
+
+  for (let i = 0; i < 60; i++) Feel.burst("dust", 10, 10);
+  assert(layer.children.length <= 140, `there is a ceiling on particles (${layer.children.length})`);
+  for (const c of layer.children.slice()) c.anims[0].onfinish();
+
+  const b1 = Feel.banner("YOUR TURN", "Round 3", "blue", 800);
+  assert(b1.className.includes("fx-tone-blue"), "a banner has the colour of its tone");
+  assert(b1.children[0].textContent === "YOUR TURN" && b1.children[1].textContent === "Round 3", "it carries a title and a subtitle");
+  Feel.banner("ROUND 4", "", "neutral", 800);
+  assert(layer.querySelectorAll(".fx-announce").length === 1, "a new banner replaces the one still showing");
+
+  Feel.card("<b>Footman</b>", 4, 4);
+  const card = layer.children.find(c => c.className === "fx-card");
+  assert(card && card.style.display === "block", "a hover card appears");
+  assert(parseFloat(card.style.left) >= 4 && parseFloat(card.style.top) >= 4, "and stays inside the field");
+  Feel.hideCard();
+  assert(card.style.display === "none", "and goes away");
+
+  Feel.shake(0.8);
+  assert(field.anims.length >= 1, "a heavy blow shakes the field");
+  const before = field.anims.length;
+  Feel.shake(0.01);
+  assert(field.anims.length === before, "a tiny one does not");
+  Feel.setMood("overcast");
+  assert(field.getAttribute("data-mood") === "overcast", "the mood is set on the field for the stylesheet");
+  restore();
+}
+
+section("111. The game uses the sound and the effects (v1.13.0)");
+
+{
+  const feelSource = fsFeel.readFileSync(pathFeel.join(__dirname, "feel.js"), "utf8");
+  const gameSource = fsFeel.readFileSync(pathFeel.join(__dirname, "game.js"), "utf8");
+  const combined = feelSource + "\nvar Feel = window.Feel;\n" + gameSource;
+
+  /* Each scenario gets a fresh game, with only the fighters it needs left alive. */
+  const scenario = (types) => {
+    const L = loadGame({ quiet: true, source: combined });
+    assert(!L.error, "the game runs with feel.js loaded");
+    const api = L.api;
+    const F = L.win.Feel;
+    api.startBattle();
+    const startLog = F.getSfxLog();
+    const u = {};
+    for (const [key, team, type] of types) u[key] = unitByType(api, team, type);
+    const keep = new Set(Object.values(u));
+    for (const x of [...api.getUnits().values()]) if (!keep.has(x)) { x.alive = false; x.defeated = true; }
+    F.clearSfxLog();
+    return { api, F, u, startLog, play: (fn) => { F.clearSfxLog(); api.withInstantTimers(fn); return F.getSfxLog(); } };
+  };
+
+  let s = scenario([["a", TEAM_BLUE, "footman"], ["d", TEAM_RED, "footman"]]);
+  assert(s.F && typeof s.F.sfx === "function", "the game finds the engine");
+  assert(s.startLog.includes("horn_player"), "the battle opens with a horn");
+
+  /* A blow of blades: the swing, the clash, the thud, and the answer. */
+  s.u.a.col = 3; s.u.a.row = 2; s.u.d.col = 4; s.u.d.row = 2;
+  let log = s.play(() => { s.api.selectUnit(s.u.a.id); s.api.onAttackClick(s.u.a.id, s.u.d.id); });
+  for (const expect of ["select", "swing", "clash", "riposte"]) assert(log.includes(expect), `a melee blow plays "${expect}" (${log.join(" ")})`);
+  assert(log.includes("thud") || log.includes("heavy_hit"), "and the blow itself lands with weight");
+
+  /* A shot: the bow is drawn, loosed, the arrow flies and hits. */
+  s = scenario([["a", TEAM_BLUE, "archer"], ["d", TEAM_RED, "footman"]]);
+  log = s.play(() => { s.api.selectUnit(s.u.a.id); s.api.onAttackClick(s.u.a.id, s.u.d.id); });
+  for (const expect of ["bow_draw", "bow_release", "arrow_whoosh", "arrow_hit"]) assert(log.includes(expect), `an arrow shot plays "${expect}" (${log.join(" ")})`);
+
+  /* A bolt from the ballista. */
+  s = scenario([["a", TEAM_BLUE, "ballista"], ["d", TEAM_RED, "footman"]]);
+  log = s.play(() => { s.api.selectUnit(s.u.a.id); s.api.onAttackClick(s.u.a.id, s.u.d.id); });
+  for (const expect of ["ballista_wind", "ballista_fire", "bolt_hit"]) assert(log.includes(expect), `a ballista bolt plays "${expect}" (${log.join(" ")})`);
+
+  /* Marching sounds by kind of troop. */
+  for (const [type, sound] of [["footman", "step_foot"], ["archer", "step_foot"], ["chevalier", "step_horse"], ["ballista", "step_wheels"]]) {
+    s = scenario([["a", TEAM_BLUE, type]]);
+    s.u.a.col = 4; s.u.a.row = 1; s.u.a.hasMoved = false; s.u.a.hasAttacked = false;
+    log = s.play(() => s.api.moveUnit(s.u.a, 5, 1));
+    assert(log.includes(sound), `a ${type} marching sounds like ${sound} (${log.join(" ")})`);
+  }
+
+  /* Bracing, a kill and a refusal. */
+  s = scenario([["a", TEAM_BLUE, "footman"]]);
+  log = s.play(() => s.api.makeDefenceStand(s.u.a));
+  assert(log.includes("brace"), "a defence stand sounds like a shield");
+
+  s = scenario([["a", TEAM_BLUE, "archer"], ["d", TEAM_RED, "footman"]]);
+  s.u.d.hp = 1;
+  log = s.play(() => { s.api.selectUnit(s.u.a.id); s.api.onAttackClick(s.u.a.id, s.u.d.id); });
+  assert(log.includes("death"), "a fighter that falls is heard falling");
+
+  s = scenario([["a", TEAM_BLUE, "footman"], ["d", TEAM_RED, "footman"]]);
+  s.u.a.col = 2; s.u.a.row = 0; s.u.d.col = 7; s.u.d.row = 3;
+  log = s.play(() => { s.api.selectUnit(s.u.a.id); s.api.onAttackClick(s.u.a.id, s.u.d.id); });
+  assert(log.includes("deny"), "an attack that cannot be made sounds refused");
 }
 
 section("90. Troop mode — one activation per unit per round");

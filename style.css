@@ -147,9 +147,11 @@ body {
 
 /* 3.2 THE TWO STRONGHOLDS
  *
- * The outer two columns on each side are never fought over, so each legion
- * keeps its stronghold there, running from the horizon all the way down to
- * the footer, and the two face each other across the field. The wall is a
+ * The outermost column on each side is never fought over (nor is the one next
+ * to it), so each legion keeps its stronghold on the outer column, running from
+ * the horizon all the way down to the footer, and the two face each other
+ * across the field. The wall is one column wide (v1.13.0); the towers and the
+ * gatehouse stand a little out into the free column beside it. The wall is a
  * seamless stone texture that simply grows with the height; a small far tower,
  * a gatehouse and a big near tower stand on it, bigger toward the viewer, so
  * the stronghold gets deeper as it comes down the screen.
@@ -159,8 +161,9 @@ body {
   z-index: 2;
   top: 5%;
   bottom: 0;
-  width: 20%;
+  width: 10%;
   pointer-events: none;
+  --bay-w: 150%; /* the buildings stand a little out into the free column beside the wall */
   --edge: #5c6677;
   --rampart: #b9c3d4;
   --rampart-dark: #5f6b80;
@@ -235,10 +238,10 @@ body {
 .citadel-bay {
   position: absolute;
   left: 0;
-  width: 100%;
+  width: var(--bay-w);
   background-repeat: no-repeat;
   background-size: contain;
-  background-position: right bottom;
+  background-position: left bottom;
   filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.45));
 }
 
@@ -267,8 +270,8 @@ body {
 /* Heraldic banners hang on the wall between the towers. */
 .citadel-banner {
   position: absolute;
-  left: 9%;
-  width: 14%;
+  left: 6%;
+  width: 34%;
   aspect-ratio: 70 / 230;
   background-repeat: no-repeat;
   background-size: 100% 100%;
@@ -1664,83 +1667,111 @@ body {
   animation: select-pulse 2s ease-in-out infinite;
 }
 
-/* Lunge animations use the independent `translate` property so they compose
- * with the red facing flip (`transform: scaleX(-1)`) instead of replacing it. */
-/* Melee wind-up — brief pull-back before the strike (v1.12.3). */
+/* The animations of an action use the independent `translate` and `rotate`
+ * properties, which compose with the facing flip (`transform: scaleX(-1)`)
+ * instead of replacing it. They are written for a picture that looks RIGHT and
+ * mirrored for one that looks LEFT. Which one a unit gets depends on the way it
+ * faces (data-facing), not on its army, so a fighter that has turned round to
+ * act on an enemy behind it lunges the right way (v1.13.0). */
+
+/* The picture looks the way the unit faces. */
+.unit[data-facing="right"] .unit-art {
+  transform: scaleX(1);
+}
+
+.unit[data-facing="left"] .unit-art {
+  transform: scaleX(-1);
+}
+
+/* Melee wind-up: the fighter gathers itself: a slow, clear pull-back with a lean
+ * and a crouch, and a tremor of held strength at the end (v1.13.0; it used to be
+ * an 8 px nudge). A riposte uses the same wind-up, quicker (.quick). */
 @keyframes attack-windup {
-  0%   { translate: 0 0; }
-  100% { translate: -8px 0; }
+  0%   { translate: 0 0;       rotate: 0deg;  scale: 1 1; }
+  60%  { translate: -24px -3px; rotate: -5deg; scale: 1.02 0.99; }
+  78%  { translate: -26px -3px; rotate: -6deg; scale: 1.03 0.98; }
+  86%  { translate: -25px -3px; rotate: -5.5deg; scale: 1.03 0.98; }
+  100% { translate: -27px -2px; rotate: -6deg; scale: 1.03 0.98; }
 }
 @keyframes attack-windup-red {
-  0%   { translate: 0 0; }
-  100% { translate: 8px 0; }
+  0%   { translate: 0 0;       rotate: 0deg;  scale: 1 1; }
+  60%  { translate: 24px -3px;  rotate: 5deg;  scale: 1.02 0.99; }
+  78%  { translate: 26px -3px;  rotate: 6deg;  scale: 1.03 0.98; }
+  86%  { translate: 25px -3px;  rotate: 5.5deg; scale: 1.03 0.98; }
+  100% { translate: 27px -2px;  rotate: 6deg;  scale: 1.03 0.98; }
 }
 
-.unit.blue.windup .unit-art {
-  animation: attack-windup 0.4s ease-out both;
+.unit[data-facing="right"].windup .unit-art {
+  animation: attack-windup 0.7s ease-in-out both;
 }
-.unit.red.windup .unit-art {
-  animation: attack-windup-red 0.4s ease-out both;
+.unit[data-facing="left"].windup .unit-art {
+  animation: attack-windup-red 0.7s ease-in-out both;
+}
+.unit[data-facing="right"].windup.quick .unit-art {
+  animation-duration: 0.4s;
+}
+.unit[data-facing="left"].windup.quick .unit-art {
+  animation-duration: 0.4s;
 }
 
-/* Melee lunge — strike phase (~0.8 s; total with wind-up ≈ 1.2 s). */
+/* Melee lunge: a fast strike that reaches its peak (the moment of the blow) a
+ * fifth of the way in, then recovers slowly. The game resolves the blow at that
+ * peak (MELEE_IMPACT_MS), so the damage and the hit land together. */
 @keyframes attack-lunge {
-  0%   { translate: -8px 0; }
-  40%  { translate: 30px 0; }
-  70%  { translate: 22px 0; }
-  100% { translate: 0 0; }
+  0%   { translate: -27px -2px; rotate: -6deg; scale: 1.03 0.98; }
+  29%  { translate: 54px 0;     rotate: 5deg;  scale: 1 1; }
+  42%  { translate: 46px 0;     rotate: 3deg; }
+  100% { translate: 0 0;        rotate: 0deg; }
 }
-
-.unit.blue.attacking .unit-art {
-  animation: attack-lunge 0.8s ease-in-out both;
-}
-
 @keyframes attack-lunge-red {
-  0%   { translate: 8px 0; }
-  40%  { translate: -30px 0; }
-  70%  { translate: -22px 0; }
-  100% { translate: 0 0; }
+  0%   { translate: 27px -2px;  rotate: 6deg;  scale: 1.03 0.98; }
+  29%  { translate: -54px 0;    rotate: -5deg; scale: 1 1; }
+  42%  { translate: -46px 0;    rotate: -3deg; }
+  100% { translate: 0 0;        rotate: 0deg; }
 }
 
-.unit.red.attacking .unit-art {
-  animation: attack-lunge-red 0.8s ease-in-out both;
+.unit[data-facing="right"].attacking .unit-art {
+  animation: attack-lunge 0.65s ease-in-out both;
+}
+.unit[data-facing="left"].attacking .unit-art {
+  animation: attack-lunge-red 0.65s ease-in-out both;
 }
 
-/* Ranged draw — pull the string (v1.12.4), then release + arrow flight. */
+/* Ranged draw: pull the string back and lean into it, then release (0.55 s). */
 @keyframes attack-draw {
-  0%   { translate: 0 0; }
-  100% { translate: -10px 0; }
+  0%   { translate: 0 0;      rotate: 0deg; }
+  100% { translate: -12px 0;  rotate: -2.5deg; }
 }
 @keyframes attack-draw-red {
-  0%   { translate: 0 0; }
-  100% { translate: 10px 0; }
+  0%   { translate: 0 0;      rotate: 0deg; }
+  100% { translate: 12px 0;   rotate: 2.5deg; }
 }
 
-.unit.blue.drawing .unit-art {
-  animation: attack-draw 0.4s ease-out both;
+.unit[data-facing="right"].drawing .unit-art {
+  animation: attack-draw 0.55s ease-out both;
 }
-.unit.red.drawing .unit-art {
-  animation: attack-draw-red 0.4s ease-out both;
+.unit[data-facing="left"].drawing .unit-art {
+  animation: attack-draw-red 0.55s ease-out both;
 }
 
-/* Ranged release shake — plays while the arrow flies (~0.8 s). */
+/* Ranged release: the recoil while the arrow flies (0.8 s). */
 @keyframes attack-shoot {
-  0%   { translate: -10px 0; }
-  25%  { translate: 6px 0; }
-  55%  { translate: -3px 0; }
-  100% { translate: 0 0; }
+  0%   { translate: -12px 0; rotate: -2.5deg; }
+  22%  { translate: 8px 0;   rotate: 1.5deg; }
+  50%  { translate: -3px 0;  rotate: -0.5deg; }
+  100% { translate: 0 0;     rotate: 0deg; }
 }
 @keyframes attack-shoot-red {
-  0%   { translate: 10px 0; }
-  25%  { translate: -6px 0; }
-  55%  { translate: 3px 0; }
-  100% { translate: 0 0; }
+  0%   { translate: 12px 0;  rotate: 2.5deg; }
+  22%  { translate: -8px 0;  rotate: -1.5deg; }
+  50%  { translate: 3px 0;   rotate: 0.5deg; }
+  100% { translate: 0 0;     rotate: 0deg; }
 }
 
-.unit.blue.shooting .unit-art {
+.unit[data-facing="right"].shooting .unit-art {
   animation: attack-shoot 0.8s ease-out both;
 }
-.unit.red.shooting .unit-art {
+.unit[data-facing="left"].shooting .unit-art {
   animation: attack-shoot-red 0.8s ease-out both;
 }
 
@@ -2579,4 +2610,278 @@ body {
   .report-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+
+/* ===========================================================================
+ * GAME FEEL (feel.js, v1.13.0)
+ * Sparks and dust where blows land, banners that announce the turn, hover cards,
+ * the sound control, and a lighting mood for every map. Nothing here changes the
+ * rules; with "reduce motion" the motion stops and the information stays.
+ * ======================================================================== */
+
+/* The effects layer sits above the units and never catches the mouse. */
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fx-p {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.fx-spark,
+.fx-clang {
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, #ffe9a0 45%, rgba(255, 160, 40, 0) 100%);
+  box-shadow: 0 0 6px 1px rgba(255, 200, 90, 0.9);
+}
+
+.fx-dust {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(222, 208, 176, 0.9) 0%, rgba(176, 160, 132, 0.5) 55%, rgba(150, 140, 120, 0) 100%);
+  filter: blur(1px);
+}
+
+.fx-chips {
+  background: #6a5f52;
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px rgba(30, 24, 20, 0.6);
+}
+
+.fx-ring {
+  border-radius: 50%;
+  border: 3px solid rgba(255, 244, 210, 0.95);
+  box-shadow: 0 0 10px rgba(255, 220, 140, 0.8), inset 0 0 6px rgba(255, 230, 160, 0.6);
+}
+
+.fx-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The announcement: a band that sweeps across the field. */
+.fx-announce {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 33%;
+  padding: 10px 0 12px;
+  text-align: center;
+  background: linear-gradient(90deg, rgba(8, 12, 20, 0), rgba(8, 12, 20, 0.78) 16%, rgba(8, 12, 20, 0.78) 84%, rgba(8, 12, 20, 0));
+  pointer-events: none;
+}
+
+.fx-announce::before,
+.fx-announce::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--fx-tone, #e9c66c), transparent);
+}
+.fx-announce::before { top: 0; }
+.fx-announce::after { bottom: 0; }
+
+.fx-announce-title {
+  font-size: clamp(22px, 4.4vw, 46px);
+  font-weight: bold;
+  letter-spacing: 0.2em;
+  color: var(--fx-tone, #f1e6c8);
+  text-shadow: 0 0 14px var(--fx-tone, #e9c66c), 0 3px 4px rgba(0, 0, 0, 0.8);
+}
+
+.fx-announce-sub {
+  margin-top: 4px;
+  font-size: clamp(10px, 1.5vw, 15px);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: #d9dccb;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.8);
+}
+
+.fx-tone-blue { --fx-tone: #9cc8ff; }
+.fx-tone-red { --fx-tone: #ff9a8e; }
+.fx-tone-gold { --fx-tone: #ffe08a; }
+.fx-tone-neutral { --fx-tone: #f1e6c8; }
+
+/* The hover card. */
+.fx-card {
+  position: absolute;
+  display: none;
+  min-width: 150px;
+  max-width: 210px;
+  padding: 7px 9px 8px;
+  font-size: 10px;
+  line-height: 1.45;
+  color: #e8e4d0;
+  background: linear-gradient(#2a2418, #17130d);
+  border: 1px solid #c8a24a;
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 226, 140, 0.18);
+  pointer-events: none;
+}
+
+.fx-card-title {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.06em;
+}
+.fx-card-title.fx-blue { color: #9cc8ff; }
+.fx-card-title.fx-red { color: #ff9a8e; }
+
+.fx-bar {
+  height: 5px;
+  margin-bottom: 4px;
+  background: #0d0b08;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.fx-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #7fcf6a, #c8e05a);
+}
+
+.fx-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fx-row span { color: #b5b093; }
+.fx-hit { color: #ffb19a; }
+.fx-warn b, .fx-warn span { color: #ffcf8a; }
+.fx-kill {
+  margin: 3px 0 1px;
+  font-weight: bold;
+  letter-spacing: 0.18em;
+  color: #ff8a78;
+}
+.fx-note { margin-top: 3px; color: #9cc8ff; }
+
+/* A heavy blow is written bigger and brighter. */
+.damage-pop-heavy {
+  font-size: 19px;
+  color: #fff1b8;
+  text-shadow: 0 0 8px rgba(255, 190, 70, 0.95), 0 2px 3px #17251c;
+}
+.damage-pop-heavy.damage-pop-kill {
+  font-size: 22px;
+  color: #ffb3a0;
+}
+
+/* The sound control in the top bar. */
+.topbar .version {
+  margin-left: auto;
+}
+
+.topbar .sound-control {
+  position: relative;
+  margin: 0 0 0 14px;
+}
+
+.sound-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  color: #e9c66c;
+  background: linear-gradient(#34493a, #1d2c22);
+  border: 1px solid #806b3e;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.sound-button:hover { color: #fff0b8; border-color: #c8a24a; }
+.sound-button.is-silent { color: #8d8a78; }
+
+.sound-panel {
+  position: absolute;
+  right: 0;
+  top: 30px;
+  z-index: 60;
+  min-width: 170px;
+  padding: 8px 10px;
+  background: linear-gradient(#2a2418, #17130d);
+  border: 1px solid #c8a24a;
+  border-radius: 4px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6);
+}
+.sound-panel.hidden { display: none; }
+.sound-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 3px 0;
+  font-size: 10px;
+  color: #e8e4d0;
+  white-space: nowrap;
+}
+.sound-row input[type="range"] { width: 100px; margin-left: 6px; }
+.sound-volume { justify-content: space-between; }
+
+/* A lighting mood for every map (the field's data-mood). It tints the scene
+ * above the grass and the strongholds and below the fighters. */
+.landscape::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.landscape[data-mood="morning"]::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse at 50% 37%, rgba(236, 246, 238, 0.55), rgba(236, 246, 238, 0) 52%),
+    repeating-linear-gradient(104deg, rgba(255, 250, 222, 0) 0 70px, rgba(255, 250, 222, 0.07) 70px 104px),
+    linear-gradient(180deg, rgba(196, 226, 255, 0.26) 0%, rgba(190, 236, 210, 0.16) 46%, rgba(120, 170, 120, 0.10) 100%);
+}
+.landscape[data-mood="morning"] .backdrop { filter: saturate(0.92) brightness(1.05) hue-rotate(-4deg); }
+
+.landscape[data-mood="overcast"]::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 45%, rgba(10, 14, 22, 0.42) 100%),
+    linear-gradient(180deg, rgba(112, 124, 146, 0.40) 0%, rgba(112, 124, 146, 0.22) 50%, rgba(60, 70, 80, 0.16) 100%);
+}
+.landscape[data-mood="overcast"] .backdrop { filter: saturate(0.4) brightness(0.8); }
+.landscape[data-mood="overcast"] .grass { filter: saturate(0.82) brightness(0.92); }
+.landscape[data-mood="overcast"] .cloud { opacity: 0; }
+
+.landscape[data-mood="sunset"]::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse at 84% 30%, rgba(255, 190, 90, 0.32), rgba(255, 190, 90, 0) 42%),
+    linear-gradient(180deg, rgba(255, 128, 56, 0.34) 0%, rgba(255, 168, 88, 0.22) 40%, rgba(110, 56, 88, 0.20) 100%);
+}
+.landscape[data-mood="sunset"] .backdrop { filter: sepia(0.35) saturate(1.3) hue-rotate(-10deg) brightness(0.96); }
+.landscape[data-mood="sunset"] .cloud { filter: sepia(0.6) saturate(1.8) hue-rotate(-20deg); }
+
+/* The banners on the walls stir in the wind. */
+.citadel-banner {
+  transform-origin: 50% 0;
+  animation: banner-sway 4.6s ease-in-out infinite alternate;
+}
+.banner-two { animation-delay: -2.1s; animation-duration: 5.4s; }
+
+@keyframes banner-sway {
+  from { transform: rotate(-1.7deg) skewX(-2deg); }
+  to { transform: rotate(1.5deg) skewX(2deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .citadel-banner { animation: none; }
+  .landscape::after { transition: none; }
 }

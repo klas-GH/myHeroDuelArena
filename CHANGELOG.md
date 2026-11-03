@@ -3,6 +3,64 @@
 Newest first. Versions 1.12.3 – 1.12.9 are summarised from the commit log; the
 older notes are kept as they were written.
 
+## v1.13.0 — game feel
+
+The game now sounds, moves and answers like a game. The rules are the same,
+except for the defence stand (below); everything else is how it plays.
+
+- **Sound** (`feel.js`, new). The game was silent (one tone on a hit, and
+  nothing else). Every sound is now built on the spot with the Web Audio API,
+  with no audio files: marching (feet, hooves, cart wheels), the swing and ring
+  of blades, thuds, arrows (draw, loose, whoosh, hit), ballista (winding, the
+  shot, the bolt), the riposte, a shield, a fallen fighter, abilities, level-ups,
+  the horns of each turn, the round gong, the sudden-death alarm, the fanfares of
+  victory and defeat, and clicks, selection and refusals for the interface.
+  Sounds are panned by where they happen on the field. A speaker button in the top
+  bar holds **sound effects / ambience / music / volume**, remembered between
+  visits. All 29 sounds were rendered offline in a browser and checked (levels,
+  spectra, no clipping).
+- **A low soundtrack** and **ambience.** During a battle a quiet score plays:
+  a slow minor-key pad, a soft bass, taiko-like drums and a few plucked notes
+  through an echo, in a loop of eight bars; its drums grow in sudden death and it
+  fades when the battle ends. Under it a low wind and, depending on the map, birds.
+- **Impact.** Blows throw sparks and a ring of light; fighters kick up dust as
+  they march and fall; a heavy blow (30% of a fighter's health) shakes the field,
+  pushes the camera in and flashes, and its damage number is bigger. A death has
+  dust, chips and a clatter of armour.
+- **Announcements.** The battle opens with a horn and a banner; in a Party duel each
+  turn is announced ("YOUR TURN", "CRIMSON LEGION"), in Troop mode and AI vs AI each
+  round; sudden death has an alarm and a red flash; victory, defeat and a draw
+  have a fanfare and a banner.
+- **Hover cards.** Hover a fighter for its figures. Hover something you could
+  strike and see **what the blow would do**: the damage, what the target would be
+  left with (or "FELLS IT"), and what it would answer.
+- **A mood for every map**: bright noon, a misty morning with shafts of light,
+  an overcast day, a sunset. The banners on the walls stir in the wind.
+- **Fixed: the wind-up and the riposte were too fast to see.** The wind-up was a
+  0.4 s nudge of 8 px, and the riposte struck at the very moment of the blow. A
+  melee blow is now a 0.7 s wind-up with a lean and a crouch, a lunge whose peak
+  is the moment the blow lands (it used to land after the lunge had come back),
+  and the riposte is a beat of its own: the defender reels (0.4 s), turns, gathers
+  itself and strikes back, and only then does the game move on. The bow is drawn
+  for 0.55 s before it is loosed. An exchange takes about 2.2 s instead of 1.2 s.
+- **Fighters turn to face what they act on.** A fighter that marches back, strikes
+  an enemy behind it, or answers a blow from behind is drawn mirrored, with the
+  wind-up and lunge mirrored too (the animations now follow the facing, not the army).
+- **Changed: the defence stand is an action like any other.** A braced fighter was
+  refused until it had acted, so each fighter could brace once. Any fighter may now
+  brace on any activation, as often as it likes; bracing again keeps the stance.
+  (A fighter that has not acted always has something to do, so a round can never
+  wait on a boxed-in fighter. The AI now holds a stance where it used to do
+  nothing, and still strikes or shoots whenever it can: with a blow available it
+  braces only 4–11% of the time.)
+- **The strongholds are one column wide** (they were two): the wall sits on the
+  outermost column, and the towers and gatehouse stand a little out into the free
+  column beside it. The field and its columns are unchanged.
+- Tests: new sections 107–111 (facing and pace, the sound engine against a mock
+  audio context, the soundtrack, the effects, and the game's use of them: real
+  attacks, shots, marches and falls are checked for the right sounds). 1150 rule
+  assertions, 162 DOM assertions.
+
 ## v1.12.18 — a new look: scenery, strongholds and troops
 
 The game mechanics are settled, so this release is all about how it looks. All

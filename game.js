@@ -1,5 +1,5 @@
 /* ==========================================================================
-   myHeroDuelArena v1.12.18 — FIGHT IT, OR WATCH THE AI FIGHT IT
+   myHeroDuelArena v1.13.0 — FIGHT IT, OR WATCH THE AI FIGHT IT
    ==========================================================================
 
    SECTION GUIDE
@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.12.18";
+const APP_VERSION = "v1.13.0";
 
 const TEAM_BLUE = "blue";
 const TEAM_RED = "red";
@@ -184,6 +184,7 @@ const TERRAIN_LEGEND = {
 const MAP_REGISTRY = [
   {
     id: "old_frontier",
+    mood: "noon",
     name: "The Old Frontier",
     tagline: "Open ground and two rocky rises. The even battlefield.",
     terrain: [
@@ -195,6 +196,7 @@ const MAP_REGISTRY = [
   },
   {
     id: "forest_march",
+    mood: "morning",
     name: "The Forest March",
     tagline: "Deep wood on both flanks. Cover for whoever holds it.",
     terrain: [
@@ -206,6 +208,7 @@ const MAP_REGISTRY = [
   },
   {
     id: "broken_pass",
+    mood: "overcast",
     name: "The Broken Pass",
     tagline: "A fallen wall splits the field. Only the ridges lead through.",
     terrain: [
@@ -217,6 +220,7 @@ const MAP_REGISTRY = [
   },
   {
     id: "high_ground",
+    mood: "sunset",
     name: "The High Ground",
     tagline: "A raised plateau in the centre. Whoever holds it shoots free.",
     terrain: [
@@ -1074,33 +1078,6 @@ function getBattleLedger() {
 
 /* Pending timers are tracked so a reset can cancel them safely. */
 const pendingTimers = new Set();
-let audioCtx = null;
-function getAudioCtx() {
-  if (audioCtx) return audioCtx;
-  try {
-    const Ctx = (typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext));
-    if (!Ctx) return null;
-    audioCtx = new Ctx();
-  } catch (e) { audioCtx = null; }
-  return audioCtx;
-}
-function playTone(freq, dur, type, vol) {
-  const ctx = getAudioCtx();
-  if (!ctx) return;
-  try {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type || "square";
-    osc.frequency.value = freq;
-    gain.gain.value = vol || 0.08;
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.start();
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
-    osc.stop(ctx.currentTime + dur);
-  } catch (e) {}
-}
-function playHit() { playTone(220, 0.15, "sawtooth", 0.1); playTone(110, 0.25, "square", 0.06); }
-function playMove() { playTone(440, 0.08, "triangle", 0.05); }
 
 /* When set, deferred work runs straight away instead of on a timer. The
  * verification suites use it to resolve a whole AI turn in one step, so a
@@ -1159,6 +1136,7 @@ function createUnit(id, team, type) {
     hasRipostedThisRound: false,
     hasActedThisRound: false, /* troop mode: one action per unit per round */
     braced: false,
+    facing: team === TEAM_BLUE ? "right" : "left", /* v1.13.0: which way the picture looks */
     abilityUses: {},
     effects: [],
     lastAiCell: null,
@@ -1410,6 +1388,9 @@ function renderArmy(team, container, ids) {
 function renderUnit(unit) {
   const element = document.createElement("div");
   element.className = `unit ${unit.type} ${unit.team}`;
+  element.dataset.facing = unit.facing || (unit.team === TEAM_BLUE ? "right" : "left");
+  element.addEventListener("mouseenter", () => fxHoverUnit(unit));
+  element.addEventListener("mouseleave", fxHideCard);
   element.dataset.id = unit.id;
 
   /* The artwork. The large troop picture stands for the unit; the small
@@ -1629,12 +1610,15 @@ function selectUnit(id) {
   if (!unit || !unit.alive || unit.defeated) return;
   if (getTurnModeId() === "troop" && unit.team === TEAM_BLUE && !unitCanActThisRound(unit)) {
     logEvent(`${unit.displayName} has already acted this round.`, "system");
+    fxSfx("deny");
     return;
   }
 
   clearSelection();
   selectedUnitId = id;
   unit.selected = true;
+  fxSfx("select");
+  fxHideCard();
 
   const el = unitElements.get(id);
   if (el) {
@@ -1913,6 +1897,7 @@ function canMoveTo(unit, col, row) {
 function moveUnit(unit, col, row) {
   if (!canMoveTo(unit, col, row)) return false;
 
+  faceTowardCol(unit, col);
   unit.col = col;
   unit.row = row;
   unit.hasMoved = true;
@@ -1926,6 +1911,8 @@ function moveUnit(unit, col, row) {
     positionUnit(el, unit);
     el.classList.add("moving");
     later(() => el.classList.remove("moving"), MOVE_ANIM_MS);
+    fxSfx(fxStepSound(unit), unit);
+    fxBurst("dust", unit, 5, true);
   }
 
   logEvent(`${unit.displayName} moves to (${col},${row}).`, "player");
@@ -2319,35 +2306,313 @@ function canRiposte(defender, attacker) {
 }
 
 /* The answer of a fighter that has been hit by a blade.
- * Once per round, at −25% damage (v1.12.3). */
-function riposteAgainst(defender, attacker) {
-  if (!canRiposte(defender, attacker)) return false;
+ * Once per round, at −25% damage (v1.12.3).
+ *
+ * With a continuation (`onDone`) the answer is presented as a beat of its own
+ * (v1.13.0): the defender reels, turns to face the attacker, gathers itself and
+ * strikes, and `onDone` is called only when it has finished, so nothing else
+ * happens in the meantime. The rules state changes at once (the fighter has
+ * answered and spent its blow); only the damage is delayed to the moment of
+ * impact. Without a continuation, or with instant timers (the tests and the
+ * simulations), the answer is immediate. `onDone` is called in every case,
+ * also when there is no answer. */
+function riposteAgainst(defender, attacker, onDone) {
+  const finish = () => { if (typeof onDone === "function") onDone(); };
+  if (!canRiposte(defender, attacker)) {
+    finish();
+    return false;
+  }
 
-  const raw = calculateDamage(defender, attacker, {
-    attackerPos: defender,
-    defenderPos: attacker
-  });
-  const damage = Math.max(1, Math.round(raw * RIPOSTE_DAMAGE_FACTOR));
-  defender.hasRipostedThisRound = true;
   /* Spending the blow keeps the old “already struck” rule for the turn. */
+  defender.hasRipostedThisRound = true;
   defender.hasAttacked = true;
-  applyDamage(attacker.id, damage, { countDamage: true, team: defender.team });
-  recordAction("riposte", defender.team);
-
-  logEvent(
-    `${defender.displayName} ripostes against ${attacker.displayName} for ${damage} damage (−25%).`,
-    defender.team === TEAM_BLUE ? "player" : "ai"
-  );
 
   const el = unitElements.get(defender.id);
-  if (el) {
-    el.classList.add("attacking");
-    later(() => el.classList.remove("attacking"), ATTACK_ANIM_MS);
+  const strike = () => {
+    if (battleToken !== currentBattleToken) return;
+    const raw = calculateDamage(defender, attacker, {
+      attackerPos: defender,
+      defenderPos: attacker
+    });
+    const damage = Math.max(1, Math.round(raw * RIPOSTE_DAMAGE_FACTOR));
+    applyDamage(attacker.id, damage, { countDamage: true, team: defender.team, strike: "riposte" });
+    recordAction("riposte", defender.team);
+    logEvent(
+      `${defender.displayName} ripostes against ${attacker.displayName} for ${damage} damage (−25%).`,
+      defender.team === TEAM_BLUE ? "player" : "ai"
+    );
+    if (!attacker.alive || attacker.defeated) {
+      logEvent(`${attacker.displayName} is defeated.`, "system");
+    }
+  };
+
+  if (typeof onDone !== "function" || instantTimers || !el) {
+    faceTowardCol(defender, attacker.col);
+    strike();
+    if (el) {
+      el.classList.add("attacking");
+      later(() => el.classList.remove("attacking"), MELEE_STRIKE_MS);
+    }
+    finish();
+    return true;
   }
-  if (!attacker.alive || attacker.defeated) {
-    logEvent(`${attacker.displayName} is defeated.`, "system");
-  }
+
+  later(() => {
+    if (battleToken !== currentBattleToken) return;
+    faceTowardCol(defender, attacker.col);
+    el.classList.add("windup", "quick");
+    fxSfx("swing", defender);
+    later(() => {
+      if (battleToken !== currentBattleToken) return;
+      el.classList.remove("windup", "quick");
+      el.classList.add("attacking");
+      later(strike, MELEE_IMPACT_MS);
+      later(() => el.classList.remove("attacking"), MELEE_STRIKE_MS);
+      later(() => {
+        if (battleToken !== currentBattleToken) return;
+        finish();
+      }, MELEE_IMPACT_MS + RIPOSTE_RECOVER_MS);
+    }, RIPOSTE_WINDUP_MS);
+  }, RIPOSTE_BEAT_MS);
   return true;
+}
+
+/* The sound and the sparks of a blow landing. `strike`: melee | arrow | bolt | riposte | ability. */
+function fxImpact(target, dealt, strike, killed) {
+  if (!FEEL || dealt <= 0) return;
+  const heavy = dealt >= target.maxHp * 0.3;
+  const p = fxPoint(target);
+  if (strike === "arrow") fxSfx("arrow_hit", target);
+  else if (strike === "bolt") fxSfx("bolt_hit", target);
+  else if (strike === "riposte") fxSfx("riposte", target);
+  else {
+    fxSfx("clash", target);
+    fxSfx(heavy ? "heavy_hit" : "thud", target);
+  }
+  if (p) {
+    FEEL.burst(strike === "arrow" ? "dust" : "clang", p.x, p.y, strike === "arrow" ? 4 : heavy ? 14 : 8);
+    if (strike === "melee" || strike === "riposte" || strike === "bolt") FEEL.burst("ring", p.x, p.y, 1);
+    if (heavy || killed) {
+      FEEL.shake(killed ? 0.75 : 0.5);
+      FEEL.punch(p.x, p.y, killed ? 1.035 : 1.022);
+      FEEL.flash("#fff7da", killed ? 0.32 : 0.2, 120);
+    } else {
+      FEEL.shake(0.22);
+    }
+    if (killed) {
+      FEEL.burst("dust", p.x, p.feet, 12);
+      FEEL.burst("chips", p.x, p.y, 8);
+    }
+  }
+  /* The sound does not depend on being able to measure the picture. */
+  if (killed) fxSfx("death", target);
+}
+
+/* 15.2b FACING (v1.13.0)
+ *
+ * Every picture is drawn looking to the right. A unit looks toward the enemy at
+ * the start, and it turns round to face whatever it acts on: a fighter that
+ * marches back toward its own stronghold, strikes an enemy that has slipped
+ * behind it, or answers a blow from behind is drawn mirrored. It keeps that
+ * facing until it acts again. Purely visual: the rules never look at it.
+ */
+function defaultFacing(team) {
+  return team === TEAM_BLUE ? "right" : "left";
+}
+
+function setFacing(unit, direction) {
+  if (!unit || (direction !== "left" && direction !== "right")) return;
+  unit.facing = direction;
+  const el = unitElements.get(unit.id);
+  if (el) el.dataset.facing = direction;
+}
+
+/* Turn toward a column. Level with it (the same column) the unit keeps its facing. */
+function faceTowardCol(unit, col) {
+  if (!unit || !Number.isFinite(col)) return;
+  if (col > unit.col) setFacing(unit, "right");
+  else if (col < unit.col) setFacing(unit, "left");
+}
+
+/* 15.2c GAME FEEL HOOKS
+ *
+ * feel.js (sound, impact effects, announcements) is optional: if it is not
+ * loaded these do nothing, and the rules and their tests never depend on it.
+ */
+const FEEL = typeof Feel !== "undefined" ? Feel : null;
+
+/* Where a unit's picture is on the field, in pixels, and how far across (0..1). */
+function fxPoint(who) {
+  if (!FEEL || typeof document === "undefined" || !$battlefield || !$battlefield.getBoundingClientRect) return null;
+  const id = typeof who === "string" ? who : who && who.id;
+  const el = id ? unitElements.get(id) : null;
+  if (!el || !el.getBoundingClientRect) return null;
+  const art = el.querySelector ? el.querySelector(".unit-art") : null;
+  const r = (art || el).getBoundingClientRect();
+  const f = $battlefield.getBoundingClientRect();
+  if (!f.width) return null;
+  return {
+    x: r.left + r.width / 2 - f.left,
+    y: r.top + r.height * 0.5 - f.top,
+    feet: r.bottom - f.top - 4,
+    across: (r.left + r.width / 2 - f.left) / f.width
+  };
+}
+
+function fxSfx(name, who) {
+  if (!FEEL) return;
+  const p = who ? fxPoint(who) : null;
+  FEEL.sfx(name, p ? { x: p.across } : undefined);
+}
+
+function fxBurst(kind, who, count, atFeet) {
+  if (!FEEL) return;
+  const p = fxPoint(who);
+  if (p) FEEL.burst(kind, p.x, atFeet ? p.feet : p.y, count);
+}
+
+function fxStepSound(unit) {
+  if (unit.type === "ballista") return "step_wheels";
+  if (unit.type === "chevalier" || unit.type === "champion") return "step_horse";
+  return "step_foot";
+}
+
+let fxLastTurnKey = "";
+
+/* The sound, the lighting and the announcements of the field. */
+function fxInit() {
+  if (!FEEL || typeof document === "undefined") return;
+  FEEL.init($battlefield);
+  const bar = document.querySelector ? document.querySelector(".topbar") : null;
+  if (bar) FEEL.mountSoundControl(bar);
+  document.addEventListener("click", (e) => {
+    const b = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (b && !b.classList.contains("sound-button")) FEEL.sfx("click");
+  }, true);
+  fxMood();
+}
+
+/* Each map has its own light and its own air (morning mist, overcast, sunset). */
+function fxMood() {
+  if (!FEEL) return;
+  const map = getActiveMap();
+  FEEL.setMood(map && map.mood ? map.mood : "noon");
+}
+
+function fxBattleBegins() {
+  if (!FEEL) return;
+  fxLastTurnKey = "";
+  fxMood();
+  FEEL.setMusicIntensity(0.45);
+  FEEL.startMusic();
+  FEEL.sfx("horn_player");
+  const sub = duel.active ? `Match ${duel.matchNumber} of ${DUEL_MATCH_LIMIT}` : getActiveMap().name;
+  FEEL.banner("BATTLE BEGINS", sub, "gold", 1100);
+}
+
+/* A new round: the gong, and in Troop mode and AI vs AI the round itself is announced. */
+function fxAnnounceRound() {
+  if (!FEEL || !battleActive) return;
+  if (roundNumber > 1) FEEL.sfx("round");
+  if (battleMode === "spectator" || getTurnModeId() === "troop") {
+    FEEL.banner(`ROUND ${roundNumber}`, roundLeader() === TEAM_BLUE ? "Azure opens" : "Crimson opens", "neutral", 850);
+  }
+}
+
+/* In a Party duel each turn is announced; Troop mode and AI vs AI hand over every fighter, so they only announce rounds. */
+function fxAnnounceTurn(side) {
+  if (!FEEL || !battleActive || battleMode === "spectator" || getTurnModeId() === "troop") return;
+  const key = `${battleId}:${roundNumber}:${side}`;
+  if (key === fxLastTurnKey) return;
+  fxLastTurnKey = key;
+  if (side === "player") {
+    FEEL.sfx("horn_player");
+    FEEL.banner("YOUR TURN", `Round ${roundNumber}`, "blue", 850);
+  } else {
+    FEEL.sfx("horn_enemy");
+    FEEL.banner("CRIMSON LEGION", `Round ${roundNumber}`, "red", 850);
+  }
+}
+
+function fxSuddenDeath() {
+  if (!FEEL) return;
+  FEEL.setMusicIntensity(1);
+  FEEL.sfx("alarm");
+  FEEL.banner("SUDDEN DEATH", "The final round", "red", 1500);
+  FEEL.flash("#ff3b2a", 0.16, 260);
+}
+
+function fxBattleEnded(outcome, spectator) {
+  if (!FEEL) return;
+  FEEL.stopMusic(1.8);
+  FEEL.setMusicIntensity(0.45);
+  if (spectator) {
+    FEEL.sfx("round");
+    FEEL.banner(outcome === "victory" ? "AZURE WINS" : outcome === "defeat" ? "CRIMSON WINS" : "A DRAW",
+      "The show is over", outcome === "victory" ? "blue" : outcome === "defeat" ? "red" : "neutral", 2400);
+    return;
+  }
+  if (outcome === "victory") {
+    FEEL.sfx("victory");
+    FEEL.banner("VICTORY", "Azure Legion prevails", "gold", 2600);
+    FEEL.flash("#ffe9a0", 0.3, 400);
+  } else if (outcome === "defeat") {
+    FEEL.sfx("defeat");
+    FEEL.banner("DEFEAT", "Crimson Legion prevails", "red", 2600);
+  } else {
+    FEEL.sfx("round");
+    FEEL.banner("A DRAW", "Both legions stand", "neutral", 2400);
+  }
+}
+
+/* The small cards on hover. */
+function unitCardHtml(unit) {
+  const pct = Math.max(0, Math.round(100 * unit.hp / unit.maxHp));
+  const reach = unit.melee ? `Melee ${formatReach(getMeleeReach(unit))}` : `Range ${formatReach(getRangedReach(unit))}`;
+  const terrain = getTerrainAt(unit.col, unit.row);
+  const stance = unit.braced ? '<div class="fx-note">Defence stand</div>' : "";
+  return `<div class="fx-card-title fx-${unit.team}">${unit.displayName}</div>` +
+    `<div class="fx-bar"><i style="width:${pct}%"></i></div>` +
+    `<div class="fx-row"><span>Health</span><b>${unit.hp} / ${unit.maxHp}</b></div>` +
+    `<div class="fx-row"><span>Attack · Defence</span><b>${unit.atk} · ${unit.def}</b></div>` +
+    `<div class="fx-row"><span>Armour</span><b>${Math.round(getUnitArmour(unit) * 100)}%</b></div>` +
+    `<div class="fx-row"><span>${reach}</span><b>${terrain && terrain.label ? terrain.label : ""}</b></div>` + stance;
+}
+
+function fxHoverUnit(unit) {
+  if (!FEEL || !battleActive || !unit.alive || unit.defeated) return;
+  const p = fxPoint(unit);
+  if (!p) return;
+  FEEL.card(unitCardHtml(unit), p.x, p.y - 70);
+}
+
+/* What a blow would do, before it is struck. */
+function attackPreviewHtml(attacker, target) {
+  const damage = calculateDamage(attacker, target);
+  const left = Math.max(0, target.hp - damage);
+  const kills = left <= 0;
+  let answer = 0;
+  if (!kills && getAttackKind(attacker, target) !== "ranged" && canRiposte(target, attacker)) {
+    const raw = calculateDamage(target, attacker, { attackerPos: target, defenderPos: attacker });
+    answer = Math.max(1, Math.round(raw * RIPOSTE_DAMAGE_FACTOR));
+  }
+  return `<div class="fx-card-title fx-${attacker.team}">${attacker.displayName} → ${target.displayName}</div>` +
+    `<div class="fx-row"><span>Damage</span><b class="fx-hit">−${damage}</b></div>` +
+    (kills
+      ? '<div class="fx-kill">FELLS IT</div>'
+      : `<div class="fx-row"><span>Leaves</span><b>${left} / ${target.maxHp}</b></div>`) +
+    (answer ? `<div class="fx-row fx-warn"><span>It answers</span><b>−${answer}</b></div>` : "");
+}
+
+function fxPreviewAttack(attacker, target) {
+  if (!FEEL) return;
+  const p = fxPoint(target);
+  if (!p) return;
+  FEEL.card(attackPreviewHtml(attacker, target), p.x, p.y - 70);
+}
+
+function fxHideCard() {
+  if (FEEL) FEEL.hideCard();
 }
 
 /* 15.3 THE DEFENCE STAND
@@ -2356,11 +2621,15 @@ function riposteAgainst(defender, attacker) {
  * behind its shield: while it stands, its armour is twenty points higher.
  * The stance lasts until the fighter acts again, so a unit that braces and
  * then strikes is an ordinary fighter once more.
+ *
+ * Bracing is an action like a march or a blow (v1.13.0): a fighter may brace
+ * on any activation, however often it has braced before, and bracing again
+ * simply keeps the stance going. (Before, a braced fighter was refused until it
+ * had acted, so in practice each fighter could brace once.)
  */
 function canDefenceStand(unit) {
   if (!unit || !unit.alive || unit.defeated) return false;
   if (unit.hasMoved || unit.hasAttacked) return false;
-  if (unit.braced) return false;
   return true;
 }
 
@@ -2368,15 +2637,19 @@ function canDefenceStand(unit) {
  * braces does not also walk or strike. */
 function makeDefenceStand(unit) {
   if (!canDefenceStand(unit)) return false;
+  const alreadyBraced = unit.braced === true;
   unit.braced = true;
   unit.hasMoved = true;
   unit.hasAttacked = true;
 
   const el = unitElements.get(unit.id);
   if (el) el.classList.add("braced");
+  fxSfx("brace", unit);
 
   logEvent(
-    `${unit.displayName} makes a defence stand — its armour rises by ${Math.round(DEFENCE_STAND_ARMOUR * 100)}%.`,
+    alreadyBraced
+      ? `${unit.displayName} holds its defence stand.`
+      : `${unit.displayName} makes a defence stand — its armour rises by ${Math.round(DEFENCE_STAND_ARMOUR * 100)}%.`,
     unit.team === TEAM_BLUE ? "player" : "ai"
   );
   return true;
@@ -2405,10 +2678,23 @@ const HIT_FLASH_MS = 1400;
  *   melee  — wind-up → lunge/strike
  *   ranged — draw → release + arrow flight
  */
-const ATTACK_ANIM_MS = 1200;
-const MELEE_WINDUP_MS = 400;
-const RANGED_DRAW_MS = 400;
+/* v1.13.0: the exchange of blows is paced so that every beat can be seen.
+ *   melee  — the fighter gathers itself (wind-up), then lunges; the blow lands
+ *            at the peak of the lunge, not after it has already come back;
+ *   riposte — the defender reels from the blow (a beat), gathers itself and
+ *            answers in the same way, and only then does the game move on;
+ *   ranged — draw, then release and flight.
+ * (Before, the wind-up was a 0.4 s nudge of 8 px, and the riposte struck at the
+ * very moment of the blow, so neither could be seen.) */
+const MELEE_WINDUP_MS = 700;
+const MELEE_STRIKE_MS = 650;
+const MELEE_IMPACT_MS = 190;
+const ATTACK_ANIM_MS = MELEE_WINDUP_MS + MELEE_STRIKE_MS;
+const RANGED_DRAW_MS = 550;
 const RANGED_FLIGHT_MS = 800;
+const RIPOSTE_BEAT_MS = 420;
+const RIPOSTE_WINDUP_MS = 400;
+const RIPOSTE_RECOVER_MS = 450;
 const MOVE_ANIM_MS = 1200;
 /* Riposte deals this share of normal damage (once per round). */
 const RIPOSTE_DAMAGE_FACTOR = 0.75;
@@ -2424,11 +2710,11 @@ function vibrateOnHit() {
     /* A device that refuses to buzz is not a reason to stop the fight. */
   }
 }
-function showDamagePop(targetId, amount, kind) {
+function showDamagePop(targetId, amount, kind, heavy) {
   const el = unitElements.get(targetId);
   if (!el) return;
   const pop = document.createElement("div");
-  pop.className = kind === "kill" ? "damage-pop damage-pop-kill" : "damage-pop";
+  pop.className = (kind === "kill" ? "damage-pop damage-pop-kill" : "damage-pop") + (heavy ? " damage-pop-heavy" : "");
   pop.textContent = String(amount);
   el.appendChild(pop);
   later(() => {
@@ -2446,11 +2732,12 @@ function applyDamage(targetId, amount, options) {
   const dealt = hpBefore - target.hp;
 
   /* The number of the blow, shown on the field. */
-  if (dealt > 0) showDamagePop(targetId, dealt, target.hp <= 0 ? "kill" : "hit");
+  if (dealt > 0) showDamagePop(targetId, dealt, target.hp <= 0 ? "kill" : "hit", dealt >= target.maxHp * 0.3);
 
   /* Only a real blow counts towards the damage reward, and only the health
    * that actually left the target counts: overkill is never rewarded. */
   if (opts.countDamage) recordDamage(opts.team || target.team, dealt);
+  fxImpact(target, dealt, opts.strike, target.hp <= 0);
 
   const el = unitElements.get(targetId);
   if (el) {
@@ -2463,7 +2750,6 @@ function applyDamage(targetId, amount, options) {
     later(() => el.classList.remove("damaged"), HIT_FLASH_MS);
   }
   vibrateOnHit();
-  playHit();
 
   if (target.hp <= 0) {
     target.alive = false;
@@ -2627,6 +2913,8 @@ function usePlayerAbility(abilityId, targetId) {
 
   consumeAbilityAction(unit, ability);
   applyAbilityEffect(unit, ability, targetId ? units.get(targetId) : null);
+  fxSfx("ability", unit);
+  fxBurst("spark", unit, 12);
   clearSelection();
   updateBattleStatus();
   updateEndTurnButton();
@@ -2886,6 +3174,7 @@ function startBattle(options) {
   battleLedger.levelBefore = progression.level;
   battleLedger.levelAfter = progression.level;
   battleLedger.spectator = mode === "spectator";
+  fxBattleBegins();
   /* The champion's permanent bonuses belong to the player. A spectator
    * battle is fought at base strength on both sides. */
   if (mode !== "spectator") applyChampionProgression(getPlayerChampion());
@@ -3600,6 +3889,7 @@ function performAiMove(unit, destination) {
     return;
   }
   const from = { col: unit.col, row: unit.row };
+  faceTowardCol(unit, destination.col);
   unit.col = destination.col;
   unit.row = destination.row;
   unit.hasMoved = true;
@@ -3615,6 +3905,8 @@ function performAiMove(unit, destination) {
     positionUnit(el, unit);
     el.classList.add("moving");
     later(() => el.classList.remove("moving"), MOVE_ANIM_MS);
+    fxSfx(fxStepSound(unit), unit);
+    fxBurst("dust", unit, 5, true);
   }
 
   logEvent(`${unit.displayName} advances to (${destination.col},${destination.row}).`, "ai");
@@ -3659,7 +3951,7 @@ function performAiAttack(unit, target) {
   const attackerEl = unitElements.get(unit.id);
   const kind = getAttackKind(unit, target);
   const isRanged = kind === "ranged";
-  const animMs = isRanged ? RANGED_FLIGHT_MS : ATTACK_ANIM_MS;
+  const strikeKind = isRanged ? (unit.type === "ballista" ? "bolt" : "arrow") : "melee";
 
   unit.hasAttacked = true;
   /* A blow ends the march — cannot walk after striking (v1.12.7). */
@@ -3670,33 +3962,35 @@ function performAiAttack(unit, target) {
   const resolveAiBlow = () => {
     if (battleToken !== currentBattleToken) return;
     if (attackerEl) {
-      attackerEl.classList.remove("attacking");
       attackerEl.classList.remove("shooting");
       attackerEl.classList.remove("windup");
       attackerEl.classList.remove("drawing");
     }
 
     const damage = calculateDamage(unit, target);
-    applyDamage(target.id, damage, { countDamage: true, team: unit.team });
+    applyDamage(target.id, damage, { countDamage: true, team: unit.team, strike: strikeKind });
     recordAction("attack", unit.team);
 
     logEvent(`${unit.displayName} attacks ${target.displayName} for ${damage} damage.`, "ai");
 
-    riposteAgainst(target, unit);
+    /* The riposte is a beat of its own; the turn moves on when it is over. */
+    riposteAgainst(target, unit, () => {
+      if (battleToken !== currentBattleToken) return;
+      if (!target.alive || target.defeated) {
+        logEvent(`${target.displayName} is defeated.`, "system");
+      }
 
-    if (!target.alive || target.defeated) {
-      logEvent(`${target.displayName} is defeated.`, "system");
-    }
+      if (checkBattleEnd()) return;
 
-    if (checkBattleEnd()) return;
-
-    later(() => {
-      advanceAiTurn();
-    }, aiTiming().gap);
+      later(() => {
+        advanceAiTurn();
+      }, aiTiming().gap);
+    });
   };
 
   const playAiMeleeStrike = () => {
     if (battleToken !== currentBattleToken) return;
+    faceTowardCol(unit, target.col);
     if (attackerEl) attackerEl.classList.add("windup");
     later(() => {
       if (battleToken !== currentBattleToken) return;
@@ -3704,19 +3998,25 @@ function performAiAttack(unit, target) {
         attackerEl.classList.remove("windup");
         attackerEl.classList.add("attacking");
       }
-      later(resolveAiBlow, ATTACK_ANIM_MS - MELEE_WINDUP_MS);
+      fxSfx("swing", unit);
+      later(resolveAiBlow, MELEE_IMPACT_MS);
+      later(() => { if (attackerEl) attackerEl.classList.remove("attacking"); }, MELEE_STRIKE_MS);
     }, MELEE_WINDUP_MS);
   };
 
   if (isRanged) {
     /* Same two-phase ranged as the player: draw, then release + flight. */
+    faceTowardCol(unit, target.col);
     if (attackerEl) attackerEl.classList.add("drawing");
+    fxSfx(unit.type === "ballista" ? "ballista_wind" : "bow_draw", unit);
     later(() => {
       if (battleToken !== currentBattleToken) return;
       if (attackerEl) {
         attackerEl.classList.remove("drawing");
         attackerEl.classList.add("shooting");
       }
+      fxSfx(unit.type === "ballista" ? "ballista_fire" : "bow_release", unit);
+      if (unit.type !== "ballista") fxSfx("arrow_whoosh", unit);
       spawnProjectile(unit, target, unit.type === "ballista" ? "bolt" : "arrow");
       later(resolveAiBlow, RANGED_FLIGHT_MS);
     }, RANGED_DRAW_MS);
@@ -3739,6 +4039,8 @@ function performAiAbility(unit, ability, target) {
     return;
   }
   recordAction("ability", unit.team);
+  fxSfx("ability", unit);
+  fxBurst("spark", unit, 12);
   later(() => {
     if (battleToken !== currentBattleToken) return;
     if (checkBattleEnd()) return;
@@ -3820,6 +4122,7 @@ function beginPlayerTurn() {
   currentTurn = "player";
   gameState = STATE_PLAYER_SELECTING;
   updateTurnBanner();
+  fxAnnounceTurn("player");
   updateEndTurnButton();
   logEvent(getTurnModeId() === "troop"
     ? "Troop mode — choose one fighter."
@@ -3851,6 +4154,7 @@ function beginEnemyTurn(message) {
   currentTurn = "enemy";
   gameState = STATE_ENEMY_TURN;
   updateTurnBanner();
+  fxAnnounceTurn("enemy");
   updateEndTurnButton();
   if (message) logEvent(message, "ai");
   runEnemyTurn();
@@ -3858,6 +4162,7 @@ function beginEnemyTurn(message) {
 
 /* Opens the round that follows the one that has just been closed. */
 function startNextRound() {
+  fxAnnounceRound();
   if (roundLeader() === TEAM_RED) {
     beginEnemyTurn("The crimson legion opens the round.");
     return;
@@ -3994,6 +4299,7 @@ function enterSuddenDeath() {
   if (suddenDeathActive) return;
   suddenDeathActive = true;
   logEvent("SUDDEN DEATH — the final round is fought.", "system");
+  fxSuddenDeath();
 }
 
 /* The health an army has left. The round limit is settled on this number. */
@@ -4102,6 +4408,7 @@ function endBattle(victory, outcome, ending) {
 
   $battleResult.classList.remove("hidden");
   updateActionButtons();
+  fxBattleEnded(outcome, spectator);
 
   if (!battleFinalized) {
     battleFinalized = true;
@@ -4481,6 +4788,7 @@ function selectMap(id) {
   if (battleActive || (duel.active && !duel.finished)) return false;
   if (!setActiveMap(id)) return false;
   renderTerrain();
+  fxMood();
   logEvent(`Battlefield set to ${getActiveMap().name}.`, "system");
   return true;
 }
@@ -4854,6 +5162,8 @@ function showAbilityTargets(unit, ability) {
 function showLevelUpBanner(level) {
   if (!$levelUpBanner) return;
   $levelUpText.textContent = `CHAMPION LEVEL ${level}`;
+  fxSfx("levelup");
+  if (FEEL) FEEL.flash("#ffe9a0", 0.24, 260);
   $levelUpBanner.classList.remove("hidden");
   later(() => $levelUpBanner.classList.add("hidden"), 3200);
 }
@@ -4870,6 +5180,7 @@ function clearMoveIndicators() {
 }
 
 function clearAttackIndicators() {
+  fxHideCard();
   $attackIndicators.innerHTML = "";
   attackIndicators = [];
 }
@@ -4949,7 +5260,9 @@ function showAttackIndicators(unit) {
     marker.style.left = `${colPercent(target.col)}%`;
     marker.style.top = `${rowPercent(target.row)}%`;
     marker.title = `Attack ${target.displayName}`;
-    marker.addEventListener("click", () => onAttackClick(unit.id, target.id));
+    marker.addEventListener("mouseenter", () => fxPreviewAttack(unit, target));
+    marker.addEventListener("mouseleave", fxHideCard);
+    marker.addEventListener("click", () => { fxHideCard(); onAttackClick(unit.id, target.id); });
     $attackIndicators.appendChild(marker);
     attackIndicators.push(marker);
   }
@@ -4965,6 +5278,7 @@ function onUnitClick(id) {
      * that state has to say what to do next instead of doing nothing. */
     logEvent("The battle has not begun — press START.", "system");
     highlightModeButton();
+    fxSfx("deny");
     return;
   }
   if (battleMode === "spectator") {
@@ -5008,8 +5322,10 @@ function onUnitClick(id) {
   } else {
     const dist = fieldDistance(attacker, unit);
     if (attacker.melee && dist > getMeleeReach(attacker)) {
+      fxSfx("deny");
       logEvent(`${unit.displayName} is out of reach (${dist} > ${getMeleeReach(attacker)}).`, "system");
     } else if (attacker.melee) {
+      fxSfx("deny");
       logEvent(`No way in to ${unit.displayName} — every lane is closed.`, "system");
     } else {
       logEvent("That target cannot be struck.", "system");
@@ -5032,6 +5348,7 @@ function onMoveClick(unitId, col, row) {
     updateEndTurnButton();
     maybeAutoEndTurnForTroopMode(unit);
   } else {
+    fxSfx("deny");
     logEvent(`Cannot reach (${col},${row}) — ${describeTerrain(col, row)}.`, "system");
   }
 }
@@ -5046,6 +5363,7 @@ function onAttackClick(attackerId, targetId) {
   if (!canAttack(attacker, target)) {
     const reach = getMeleeReach(attacker);
     if (reach > 0 && fieldDistance(attacker, target) > reach) {
+      fxSfx("deny");
       logEvent("Cannot attack — target out of range.", "system");
     } else {
       logEvent("The blow cannot get there — the rank in front closes the way.", "system");
@@ -5085,8 +5403,11 @@ function executeAttack(attackerId, targetId, preferredKind) {
   const attackerEl = unitElements.get(attackerId);
   const isRanged = kind === "ranged" || kind === "shot" || (!attacker.melee && !preferredKind);
 
+  const strikeKind = isRanged ? (attacker.type === "ballista" ? "bolt" : "arrow") : "melee";
+
   const playMeleeStrike = () => {
     if (battleToken !== currentBattleToken) return;
+    faceTowardCol(attacker, target.col);
     if (attackerEl) attackerEl.classList.add("windup");
     later(() => {
       if (battleToken !== currentBattleToken) return;
@@ -5094,26 +5415,30 @@ function executeAttack(attackerId, targetId, preferredKind) {
         attackerEl.classList.remove("windup");
         attackerEl.classList.add("attacking");
       }
-      later(() => {
-        if (attackerEl) attackerEl.classList.remove("attacking");
-        finishAttackResolve(attacker, target, attackerId, targetId);
-      }, ATTACK_ANIM_MS - MELEE_WINDUP_MS);
+      fxSfx("swing", attacker);
+      /* The blow lands at the peak of the lunge. */
+      later(() => finishAttackResolve(attacker, target, attackerId, targetId, strikeKind), MELEE_IMPACT_MS);
+      later(() => { if (attackerEl) attackerEl.classList.remove("attacking"); }, MELEE_STRIKE_MS);
     }, MELEE_WINDUP_MS);
   };
 
   if (isRanged) {
-    /* Two-phase ranged: draw, then release + flying arrow (total ~1.2 s). */
+    /* Two-phase ranged: draw, then release + flying arrow. */
+    faceTowardCol(attacker, target.col);
     if (attackerEl) attackerEl.classList.add("drawing");
+    fxSfx(attacker.type === "ballista" ? "ballista_wind" : "bow_draw", attacker);
     later(() => {
       if (battleToken !== currentBattleToken) return;
       if (attackerEl) {
         attackerEl.classList.remove("drawing");
         attackerEl.classList.add("shooting");
       }
+      fxSfx(attacker.type === "ballista" ? "ballista_fire" : "bow_release", attacker);
+      if (attacker.type !== "ballista") fxSfx("arrow_whoosh", attacker);
       spawnProjectile(attacker, target, attacker.type === "ballista" ? "bolt" : "arrow");
       later(() => {
         if (attackerEl) attackerEl.classList.remove("shooting");
-        finishAttackResolve(attacker, target, attackerId, targetId);
+        finishAttackResolve(attacker, target, attackerId, targetId, strikeKind);
       }, RANGED_FLIGHT_MS);
     }, RANGED_DRAW_MS);
   } else {
@@ -5129,33 +5454,37 @@ function executeAttack(attackerId, targetId, preferredKind) {
   }
 }
 
-function finishAttackResolve(attacker, target, attackerId, targetId) {
+function finishAttackResolve(attacker, target, attackerId, targetId, strikeKind) {
   if (battleToken !== currentBattleToken) return;
 
   const damage = calculateDamage(attacker, target);
-  applyDamage(targetId, damage, { countDamage: true, team: attacker.team });
+  applyDamage(targetId, damage, { countDamage: true, team: attacker.team, strike: strikeKind || "melee" });
   recordAction("attack", attacker.team);
 
   logEvent(`${attacker.displayName} attacks ${target.displayName} for ${damage} damage.`, "player");
 
-  riposteAgainst(target, attacker);
+  /* The riposte is a beat of its own (v1.13.0); the rest of the action waits
+   * for it, and the player stays locked out until it is over. */
+  riposteAgainst(target, attacker, () => {
+    if (battleToken !== currentBattleToken) return;
 
-  if (getTerrainDefBonus(target) > 0) {
-    logEvent(`${getTerrainAt(target.col, target.row).label} cover reduces the damage.`, "system");
-  }
-  if (getTerrainAimBonus(attacker) > 0) {
-    logEvent("High ground improves the shot.", "system");
-  }
-  if (!target.alive || target.defeated) {
-    logEvent(`${target.displayName} is defeated.`, "system");
-  }
+    if (getTerrainDefBonus(target) > 0) {
+      logEvent(`${getTerrainAt(target.col, target.row).label} cover reduces the damage.`, "system");
+    }
+    if (getTerrainAimBonus(attacker) > 0) {
+      logEvent("High ground improves the shot.", "system");
+    }
+    if (!target.alive || target.defeated) {
+      logEvent(`${target.displayName} is defeated.`, "system");
+    }
 
-  clearSelection();
-  actionLock = false;
-  updateBattleStatus();
-  updateEndTurnButton();
-  maybeAutoEndTurnForTroopMode(attacker);
-  checkBattleEnd();
+    clearSelection();
+    actionLock = false;
+    updateBattleStatus();
+    updateEndTurnButton();
+    maybeAutoEndTurnForTroopMode(attacker);
+    checkBattleEnd();
+  });
 }
 
 /* Spawn a simple arrow/bolt that flies from attacker to target. */
@@ -5215,6 +5544,7 @@ function animateChargeTo(attacker, cell, onDone) {
     if (onDone) onDone();
     return;
   }
+  faceTowardCol(attacker, cell.col);
   attacker.col = cell.col;
   attacker.row = cell.row;
   attacker.hasMoved = true;
@@ -5222,6 +5552,8 @@ function animateChargeTo(attacker, cell, onDone) {
   const el = unitElements.get(attacker.id);
   if (el) {
     positionUnit(el, attacker);
+    fxSfx(fxStepSound(attacker), attacker);
+    fxBurst("dust", attacker, 7, true);
     el.classList.add("moving");
     later(() => {
       if (el) el.classList.remove("moving");
@@ -5241,6 +5573,7 @@ function initGame() {
   initArmies();
   renderArmies();
   renderTerrain();
+  fxInit();
   updateProgressionUI();
   updateActionButtons();
   updateDifficultyLabel();
@@ -5570,6 +5903,10 @@ if (typeof window !== "undefined") {
     onActionIconClick,
     beginPlayerTurn,
     unitHasLegalAction,
+    faceTowardCol,
+    setFacing,
+    defaultFacing,
+    MELEE_WINDUP_MS, MELEE_STRIKE_MS, MELEE_IMPACT_MS, RIPOSTE_BEAT_MS, RIPOSTE_WINDUP_MS, RIPOSTE_RECOVER_MS, RANGED_DRAW_MS, RANGED_FLIGHT_MS,
     nextTroopSpectatorTeam,
     withInstantTimers: (fn) => {
       const previous = instantTimers;

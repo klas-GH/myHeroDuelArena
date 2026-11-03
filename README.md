@@ -70,6 +70,21 @@ returns control. The lead alternates from round to round: the azure
 legion opens the first round, the crimson legion opens the second, and a round
 is closed when the legion that answered has finished its turn.
 
+**Bracing is an action like any other.** A fighter may brace behind its shield on
+any activation, however often it has done so before; bracing again just keeps
+the stance going (the +armour lasts until the fighter next moves or strikes).
+
+**Facing.** Every picture looks right; a fighter looks toward the enemy at the
+start and turns round to face whatever it acts on: it is drawn mirrored when it
+marches back toward its stronghold, strikes an enemy that has slipped behind it,
+or answers a blow from behind. It keeps that facing until it acts again.
+
+**The pace of a blow.** A melee blow is a wind-up (0.7 s: the fighter gathers
+itself), a lunge whose peak is the moment the blow lands, and, if the defender
+can answer (a riposte, once per round), a beat of its own: it reels, turns, gathers
+itself and strikes back before the game moves on. A bow is drawn before it is
+loosed. Every beat can be seen.
+
 **Distance** is octagonal. The longest axis decides, so a cell one column
 and one row away is one step away. Movement, melee reach, weapon range and
 ability radii all use that one rule.
@@ -131,12 +146,37 @@ the fight. A watched battle is a display, not a battle the player took part
 in, so it pays nothing at all: no experience, no rewards, no level and no
 change to the saved profile.
 
+## Sound and effects
+
+The game has a sound of its own for everything that happens: marching feet,
+hooves and cart wheels, the whoosh and the ring of blades, arrows and
+ballista bolts, shields, the fall of a fighter, the horns of each turn and the
+fanfares of victory and defeat, a low wind with the odd bird, and a quiet
+soundtrack for the duel. None of it is a recording: every sound is built on the
+spot from oscillators and filtered noise with the Web Audio API (`feel.js`), so
+there are no audio files and nothing to download.
+
+The speaker button in the top bar opens the settings: **sound effects**,
+**ambience**, **music** and the **volume**. They are remembered. Browsers only
+allow sound after a click, so it starts with your first one. The soundtrack
+(eight bars in a minor key, forever) plays during a battle and fades at the
+end; its drums grow when the fight turns to sudden death.
+
+Blows also show: sparks and a ring of light where they land, dust where
+fighters march and fall, a shake and a push-in of the camera on a heavy blow,
+bigger damage numbers. Turns, rounds, sudden death and the result are announced
+with a banner and a horn; hovering a fighter shows its figures, and hovering
+something you could strike shows **what the blow would do** before you strike it.
+Each map has its own light and air (noon, misty morning, overcast, sunset).
+With "reduce motion" on, the motion stops and the information stays.
+
 ## Project layout
 
 | File | Purpose |
 | --- | --- |
 | `index.html` | The page: selector, battlefield, panels and the embedded SVG unit symbols. |
 | `style.css` | All styling, including the responsive rules and the unit animations. |
+| `feel.js` | Sound (synthesized), the soundtrack, impact effects, announcements, hover cards, moods. Optional: the game runs without it. |
 | `game.js` | The whole game: rules, terrain, maps, difficulty, AI, rendering and persistence. |
 | `assets/troops/` | The ten troop pictures, one per kind of fighter and colour. |
 | `assets/scene/` | The scenery: backdrop, grass, the two strongholds, terrain, clouds. |
@@ -167,7 +207,7 @@ node balance.js         # seeded balance measurement, JSON out
 `regression.js` and `smoke_quick.js` load the shipped `game.js` into a
 sandboxed DOM stub instead of re-implementing the rules, so a test cannot pass
 while the game disagrees. Every suite prints `=== Results: N passed, M failed ===`
-and exits non-zero on failure. Current counts: 1014 rule assertions and 159 DOM assertions.
+and exits non-zero on failure. Current counts: 1150 rule assertions and 162 DOM assertions.
 
 ## Deploying
 

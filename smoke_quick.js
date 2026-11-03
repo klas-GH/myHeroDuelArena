@@ -73,7 +73,8 @@ assert(missing.length === 0, `all referenced ids exist in index.html${missing.le
 
 const srcs = parseScriptSrcs(html);
 assert(srcs.includes("game.js"), "index.html loads game.js");
-assert(srcs.length === 1, "index.html loads exactly one script (no external deps)");
+/* v1.13.0: two scripts, both ours: feel.js (sound and effects, optional) and game.js. */
+assert(srcs.length === 2 && srcs[0] === "feel.js" && srcs[1] === "game.js", "index.html loads feel.js and then game.js, nothing else (no external deps)");
 
 const external = srcs.filter(s => /^https?:|^\\/i.test(s));
 assert(external.length === 0, "no external script URLs");
@@ -379,8 +380,14 @@ for (const block of transformKeyframes) {
 /* Combat animations run on the artwork, which already carries the red
  * facing flip. They must use the independent translate/scale properties so
  * the mirror is not replaced. */
-const silhouetteAnimations = css.match(/\.unit\.(?:blue|red)\.attacking \.unit-art\s*\{[^}]*\}/g) || [];
-assert(silhouetteAnimations.length === 2, "attack animations target the unit artwork");
+/* v1.13.0: the animations follow the way a unit FACES (data-facing), not its army,
+ * so a fighter that has turned round to act on an enemy behind it lunges the right way. */
+const silhouetteAnimations = css.match(/\.unit\[data-facing="(?:right|left)"\]\.attacking \.unit-art\s*\{[^}]*\}/g) || [];
+assert(silhouetteAnimations.length === 2, "attack animations target the unit artwork, one per facing");
+for (const action of ["windup", "drawing", "shooting"]) {
+  const rules = css.match(new RegExp('\\.unit\\[data-facing="(?:right|left)"\\]\\.' + action + ' \\.unit-art\\s*\\{[^}]*\\}', "g")) || [];
+  assert(rules.length === 2, `the ${action} animation has one rule per facing`);
+}
 for (const rule of silhouetteAnimations) {
   assert(!/animation:[^;]*\b(move-slide|attack-lunge)\b[^;]*\btransform/.test(rule),
     "attack animations do not animate `transform` on the artwork");
