@@ -85,7 +85,12 @@ body {
    * ranks stay readable and front-line fighters no longer swallow the rank
    * behind them. Champion stays larger but no longer dominates two full
    * columns of space. */
-  --art-h: 36cqh;
+  /* The height of the upright troops (footman, archer) is capped by the width as well
+   * as the height of the field (v1.13.1). Without the width cap they were limited only
+   * by their narrow box on a tall, narrow screen (a phone, a tablet upright), where they
+   * came out taller than the champion and the chevalier, which already scale with the
+   * width. 19.9cqw keeps them at the same fraction of the champion on every screen. */
+  --art-h: min(36cqh, 19.9cqw);
   --art-w: 14.5cqw;
   --champ-art-h: 44cqh;
   --champ-art-w: 21cqw;
@@ -531,7 +536,7 @@ body {
   cursor: pointer;
   z-index: 3;
   transform: translate(-50%, -50%);
-  transition: left 1.2s ease, top 1.2s ease, opacity 0.3s ease;
+  transition: left calc(1.2s * var(--tscale, 1)) ease, top calc(1.2s * var(--tscale, 1)) ease, opacity 0.3s ease;
 }
 
 /* The art box carries the picture and everything that moves with it. */
@@ -663,7 +668,7 @@ body {
   pointer-events: none;
   z-index: 4;
   white-space: nowrap;
-  animation: damage-pop 0.9s ease-out forwards;
+  animation: damage-pop calc(0.9s * var(--tscale, 1)) ease-out forwards;
 }
 
 /* A blow that fells the unit is written larger and in the colour of the
@@ -1702,16 +1707,16 @@ body {
 }
 
 .unit[data-facing="right"].windup .unit-art {
-  animation: attack-windup 0.7s ease-in-out both;
+  animation: attack-windup calc(0.7s * var(--tscale, 1)) ease-in-out both;
 }
 .unit[data-facing="left"].windup .unit-art {
-  animation: attack-windup-red 0.7s ease-in-out both;
+  animation: attack-windup-red calc(0.7s * var(--tscale, 1)) ease-in-out both;
 }
 .unit[data-facing="right"].windup.quick .unit-art {
-  animation-duration: 0.4s;
+  animation-duration: calc(0.4s * var(--tscale, 1));
 }
 .unit[data-facing="left"].windup.quick .unit-art {
-  animation-duration: 0.4s;
+  animation-duration: calc(0.4s * var(--tscale, 1));
 }
 
 /* Melee lunge: a fast strike that reaches its peak (the moment of the blow) a
@@ -1731,10 +1736,10 @@ body {
 }
 
 .unit[data-facing="right"].attacking .unit-art {
-  animation: attack-lunge 0.65s ease-in-out both;
+  animation: attack-lunge calc(0.65s * var(--tscale, 1)) ease-in-out both;
 }
 .unit[data-facing="left"].attacking .unit-art {
-  animation: attack-lunge-red 0.65s ease-in-out both;
+  animation: attack-lunge-red calc(0.65s * var(--tscale, 1)) ease-in-out both;
 }
 
 /* Ranged draw: pull the string back and lean into it, then release (0.55 s). */
@@ -1748,10 +1753,10 @@ body {
 }
 
 .unit[data-facing="right"].drawing .unit-art {
-  animation: attack-draw 0.55s ease-out both;
+  animation: attack-draw calc(0.55s * var(--tscale, 1)) ease-out both;
 }
 .unit[data-facing="left"].drawing .unit-art {
-  animation: attack-draw-red 0.55s ease-out both;
+  animation: attack-draw-red calc(0.55s * var(--tscale, 1)) ease-out both;
 }
 
 /* Ranged release: the recoil while the arrow flies (0.8 s). */
@@ -1769,10 +1774,10 @@ body {
 }
 
 .unit[data-facing="right"].shooting .unit-art {
-  animation: attack-shoot 0.8s ease-out both;
+  animation: attack-shoot calc(0.8s * var(--tscale, 1)) ease-out both;
 }
 .unit[data-facing="left"].shooting .unit-art {
-  animation: attack-shoot-red 0.8s ease-out both;
+  animation: attack-shoot-red calc(0.8s * var(--tscale, 1)) ease-out both;
 }
 
 /* Flying arrow / bolt projectile. */
@@ -1850,7 +1855,7 @@ body {
 }
 
 .unit.damaged .unit-art {
-  animation: hit-shake 0.85s ease-in-out both;
+  animation: hit-shake calc(0.85s * var(--tscale, 1)) ease-in-out both;
   filter: drop-shadow(0 0 14px rgba(255, 80, 80, 1))
           drop-shadow(0 0 6px rgba(255, 40, 40, 0.8));
 }
@@ -1871,7 +1876,7 @@ body {
     rgba(255, 40, 40, 0.28) 50%,
     rgba(255, 40, 40, 0) 78%
   );
-  animation: hit-aura 0.9s ease-out both;
+  animation: hit-aura calc(0.9s * var(--tscale, 1)) ease-out both;
   pointer-events: none;
 }
 
@@ -1945,7 +1950,7 @@ body {
 }
 
 .unit.defeated .unit-art {
-  animation: defeat-fade 0.55s ease-in both forwards;
+  animation: defeat-fade calc(0.55s * var(--tscale, 1)) ease-in both forwards;
 }
 
 /* 9.1 MOVEMENT & ABILITY ANIMATIONS */
@@ -1959,7 +1964,7 @@ body {
 }
 
 .unit.moving .unit-art {
-  animation: move-hop 0.4s ease-out both;
+  animation: move-hop calc(0.4s * var(--tscale, 1)) ease-out both;
 }
 
 @keyframes rally-glow {
@@ -2779,6 +2784,25 @@ body {
   color: #ffb3a0;
 }
 
+/* The MAX HIT splash and its number. */
+.fx-splash {
+  position: absolute;
+  z-index: 3;
+  font-size: clamp(16px, 2.6vw, 26px);
+  font-weight: bold;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  color: #ffe27a;
+  text-shadow: 0 0 10px rgba(255, 180, 40, 0.95), 2px 2px 0 #7a1f12, -2px -2px 0 #7a1f12, 2px -2px 0 #7a1f12, -2px 2px 0 #7a1f12;
+  pointer-events: none;
+}
+
+.damage-pop-crit {
+  font-size: 24px;
+  color: #ffe27a;
+  text-shadow: 0 0 12px rgba(255, 170, 30, 1), 0 2px 3px #3a0d06;
+}
+
 /* The sound control in the top bar. */
 .topbar .version {
   margin-left: auto;
@@ -2884,4 +2908,341 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .citadel-banner { animation: none; }
   .landscape::after { transition: none; }
+}
+
+/* ===========================================================================
+ * PHONES: ONE ROW (v1.13.1)
+ * On a phone the footer is a single row with only what is needed: the actions of
+ * the selected fighter (defence stand, blade, bow, abilities) and the buttons
+ * START / END TURN, the turn mode, the difficulty and the mode. The turn text,
+ * the selected fighter's figures, the combat log and the level strip are left
+ * out; the field and the hover cards say all that. During a battle the turn mode,
+ * the difficulty and the mode cannot be changed, so they step aside.
+ * ======================================================================== */
+@media (max-width: 640px), (max-height: 480px) and (pointer: coarse) {
+  .hud-bar {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 6px;
+    min-height: 0;
+    grid-template-columns: none;
+    grid-template-areas: none;
+  }
+
+  .hud-turn,
+  .hud-log,
+  .hud-progression,
+  .sel-main,
+  .action-hints,
+  .brace-button,
+  .turn-label,
+  .difficulty-label {
+    display: none !important;
+  }
+
+  .hud-selection {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .selection-info {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .action-icons {
+    display: flex;
+    gap: 5px;
+  }
+
+  .action-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .ability-actions {
+    display: flex;
+    gap: 4px;
+  }
+
+  .hud-actions {
+    flex: 1 1 auto;
+    display: flex;
+    flex-flow: row nowrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .turn-group,
+  .difficulty-group {
+    display: block;
+    margin: 0;
+  }
+
+  .turn-cycle-button,
+  .difficulty-cycle-button,
+  #mode-button {
+    min-height: 36px;
+    padding: 7px 6px;
+    font-size: 9px;
+    white-space: nowrap;
+  }
+
+  #end-turn-button {
+    min-height: 38px;
+    padding: 9px 10px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  body.battle-on .turn-group,
+  body.battle-on .difficulty-group,
+  body.battle-on #mode-button {
+    display: none;
+  }
+}
+
+/* The speed button of AI vs AI. */
+.speed-button {
+  min-width: 70px;
+}
+.speed-button.hidden {
+  display: none;
+}
+
+/* ===========================================================================
+ * THE COMMANDERS AND THE INTRODUCTION (v1.13.1)
+ * ======================================================================== */
+
+/* The commanders keep to their sides of the field, in the free column beside each
+ * stronghold, with the health of their champion under them. */
+.commander {
+  position: absolute;
+  z-index: 5;
+  top: 2.4%;
+  width: 7.6%;
+  text-align: center;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.55));
+  transition: transform 0.2s ease;
+}
+.commander:hover { transform: scale(1.06); }
+.commander-blue { left: 11.2%; --glow: rgba(110, 160, 255, 0.6); }
+.commander-red { right: 11.2%; --glow: rgba(255, 120, 100, 0.6); }
+
+.commander-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 4px solid #d9b45a;
+  background: radial-gradient(circle at 50% 35%, #3a5878, #121c2c);
+  box-shadow: 0 0 0 2px #3a2c14, inset 0 0 14px rgba(0, 0, 0, 0.55), 0 0 14px var(--glow);
+}
+
+.commander-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+  transform: scale(1.08);
+  transform-origin: 50% 22%;
+}
+
+.commander-name {
+  margin-top: 3px;
+  font-size: clamp(7px, 1vw, 10px);
+  font-weight: bold;
+  letter-spacing: 0.16em;
+  color: #f0dca0;
+  text-shadow: 0 1px 3px #000;
+}
+
+.commander-hp {
+  height: 6px;
+  margin-top: 3px;
+  background: #0d0b08;
+  border: 1px solid #3a2c14;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.commander-hp i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #7fcf6a, #c8e05a);
+  transition: width 0.5s ease;
+}
+.commander.wounded .commander-hp i { background: linear-gradient(90deg, #d9603a, #f0a040); }
+.commander.fallen .commander-frame { filter: grayscale(1) brightness(0.55); }
+
+/* The introduction. */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+}
+.intro.hidden { display: none; }
+
+.intro-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(10, 16, 28, 0.2), rgba(4, 8, 14, 0.9) 82%),
+    url("assets/scene/backdrop.jpg") center bottom / cover no-repeat,
+    #0b1018;
+}
+
+.intro-inner {
+  position: relative;
+  max-width: 880px;
+  padding: 18px 14px 30px;
+  text-align: center;
+  animation: intro-rise 0.9s ease-out both;
+}
+
+@keyframes intro-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+
+.intro-title {
+  margin: 0;
+  font-size: clamp(26px, 6vw, 58px);
+  letter-spacing: 0.16em;
+  color: #f5e2a0;
+  text-shadow: 0 0 22px rgba(255, 190, 80, 0.55), 0 4px 6px #000;
+}
+
+.intro-tag {
+  margin-top: 8px;
+  font-size: clamp(9px, 1.6vw, 14px);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #d9dccb;
+  text-shadow: 0 2px 3px #000;
+}
+
+.intro-choose {
+  margin: 26px 0 14px;
+  font-size: clamp(12px, 2vw, 18px);
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: #e9c66c;
+  text-shadow: 0 2px 3px #000;
+}
+
+.intro-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(14px, 4vw, 44px);
+}
+
+.intro-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  width: clamp(150px, 36vw, 250px);
+  padding: 14px 12px 16px;
+  font: inherit;
+  color: #e8e4d0;
+  background: linear-gradient(rgba(38, 32, 44, 0.78), rgba(18, 16, 24, 0.85));
+  border: 2px solid #7a6633;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.intro-card:hover,
+.intro-card:focus-visible {
+  transform: translateY(-6px) scale(1.04);
+  border-color: #f0cf6a;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6), 0 0 28px rgba(255, 200, 90, 0.45);
+  outline: none;
+}
+
+.intro-card.chosen::after {
+  content: "YOUR LAST CHOICE";
+  position: absolute;
+  top: -9px;
+  padding: 1px 8px;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  color: #2a2010;
+  background: #e9c66c;
+  border-radius: 3px;
+}
+
+.intro-frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 6px solid #d9b45a;
+  background: radial-gradient(circle at 50% 35%, #3a5878, #121c2c);
+  box-shadow: 0 0 0 3px #3a2c14, inset 0 0 22px rgba(0, 0, 0, 0.6), 0 0 26px rgba(110, 160, 255, 0.5);
+}
+
+.intro-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+  transform: scale(1.1);
+  transform-origin: 50% 22%;
+}
+
+.intro-name {
+  font-size: clamp(13px, 2vw, 19px);
+  font-weight: bold;
+  letter-spacing: 0.2em;
+  color: #f5e2a0;
+}
+
+.intro-line {
+  font-size: clamp(9px, 1.4vw, 12px);
+  line-height: 1.5;
+  color: #b9b69f;
+}
+
+.intro-foot {
+  margin-top: 22px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: #9fa18d;
+}
+
+@media (max-width: 640px) {
+  .commander { width: 9.4%; top: 1.6%; }
+  .commander-name { display: none; }
+  .commander-frame { border-width: 2px; }
+  .intro-inner { padding-top: 8px; }
+  .intro-choose { margin-top: 14px; }
+  .intro-cards { gap: 12px; }
+  .intro-line { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-inner { animation: none; }
+  .intro-card, .commander { transition: none; }
 }

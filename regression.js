@@ -194,8 +194,10 @@ section("5. Movement range");
   const { api } = newGame();
   const footman = unitByType(api, TEAM_BLUE, "footman");
   const cells = api.getReachableCells(footman);
-  assert(cells.length <= 8, `footman (move ${footman.move}) reaches at most 8 cells, got ${cells.length}`);
-  assert(cells.every(c => api.fieldDistance(footman, c) === 1), "footman reaches only adjacent cells");
+  assert(footman.move === 2, "the footman marches two steps (v1.13.1)");
+  assert(cells.length <= 24, `footman (move ${footman.move}) reaches at most 24 cells, got ${cells.length}`);
+  assert(cells.every(c => api.fieldDistance(footman, c) >= 1 && api.fieldDistance(footman, c) <= footman.move), "footman reaches only cells within two steps");
+  assert(cells.some(c => api.fieldDistance(footman, c) === 2), "and does reach cells two steps away");
   assert(cells.some(c => c.col !== footman.col && c.row !== footman.row),
     "footman reaches diagonal cells");
 
@@ -2994,7 +2996,7 @@ section("82. The armour of a troop");
   archer.col = 4; archer.row = 1;
   const shot = api.calculateDamage(archer, redChampion);
   const championBlows = Math.ceil(redChampion.maxHp / Math.max(1, shot));
-  assert(championBlows <= 12, `an armoured champion still falls (${championBlows} shots)`);
+  assert(championBlows <= 14, `an armoured champion still falls (${championBlows} shots)`);
 }
 
 /* 83. THE DEFENCE STAND */
@@ -3933,7 +3935,7 @@ section("108. The sound engine (v1.13.0)");
   const { Feel, restore } = freshFeel();
   const required = ["click", "select", "deny", "step_foot", "step_horse", "step_wheels", "swing", "clash", "thud", "heavy_hit",
     "riposte", "brace", "bow_draw", "bow_release", "arrow_whoosh", "arrow_hit", "ballista_wind", "ballista_fire", "bolt_hit",
-    "death", "ability", "levelup", "horn_player", "horn_enemy", "round", "alarm", "victory", "defeat"];
+    "death", "ability", "levelup", "horn_player", "horn_enemy", "round", "alarm", "victory", "defeat", "crit"];
   for (const name of required) assert(Feel.SOUND_NAMES.includes(name), `there is a sound for "${name}"`);
 
   /* Every sound builds a sane graph on a mock context. */
@@ -4150,6 +4152,248 @@ section("111. The game uses the sound and the effects (v1.13.0)");
   s.u.a.col = 2; s.u.a.row = 0; s.u.d.col = 7; s.u.d.row = 3;
   log = s.play(() => { s.api.selectUnit(s.u.a.id); s.api.onAttackClick(s.u.a.id, s.u.d.id); });
   assert(log.includes("deny"), "an attack that cannot be made sounds refused");
+}
+
+section("112. Stats and the roll of a blow (v1.13.1)");
+
+{
+  const { api } = newGame();
+  const stats = api.UNIT_STATS;
+  assert(stats.champion.armour === 0.30, "the champion's armour is 30%");
+  assert(Object.keys(stats).every(k => k === "champion" || stats[k].armour < stats.champion.armour), "the highest of all");
+  assert(stats.footman.move === 2, "the footman marches two steps");
+  assert(stats.ballista.hp === 54 && stats.ballista.hp === Math.round(45 * 1.2), "the ballista has 20% more health (54)");
+
+  /* The roll: 1 to 6 on top of the damage by the rules, and a 1 in 20 chance of a max hit that doubles it. */
+  api.startBattle();
+  const a = unitByType(api, TEAM_BLUE, "footman");
+  const d = unitByType(api, TEAM_RED, "footman");
+  const base = api.calculateDamage(a, d);
+  assert(api.calculateDamage(a, d) === base, "the damage by the rules does not change from call to call");
+  const seen = new Set();
+  let crits = 0, n = 6000, wrongBase = 0, wrongBonus = 0, wrongSum = 0;
+  for (let i = 0; i < n; i++) {
+    const r = api.rollDamage(a, d);
+    if (r.base !== base) wrongBase++;
+    if (!(r.bonus >= 1 && r.bonus <= 6 && Number.isInteger(r.bonus))) wrongBonus++;
+    if (r.damage !== (base + r.bonus) * (r.crit ? 2 : 1)) wrongSum++;
+    seen.add(r.bonus);
+    if (r.crit) crits++;
+  }
+  assert(wrongBase === 0, "every roll starts from the damage by the rules");
+  assert(wrongBonus === 0, "the bonus is always a whole number from 1 to 6");
+  assert(wrongSum === 0, "the damage is always base + bonus, doubled on a max hit");
+  assert(seen.size === 6, "every number from 1 to 6 comes up");
+  assert(crits / n > 0.035 && crits / n < 0.065, `about 1 blow in 20 is a max hit (${(100 * crits / n).toFixed(1)}%)`);
+  api.setDamageRollOverride({ bonus: 4, crit: false });
+  assert(api.rollDamage(a, d).damage === base + 4, "fixed dice give base + 4");
+  api.setDamageRollOverride({ bonus: 4, crit: true });
+  assert(api.rollDamage(a, d).damage === (base + 4) * 2, "a max hit doubles the whole blow");
+  api.setDamageRollOverride(null);
+}
+
+{
+  /* A blow that lands does the damage of the roll, and a max hit says so. */
+  const { api } = newGame();
+  api.startBattle();
+  const blade = unitByType(api, TEAM_BLUE, "footman");
+  const foe = unitByType(api, TEAM_RED, "footman");
+  for (const u of [...api.getUnits().values()]) if (u !== blade && u !== foe) { u.alive = false; u.defeated = true; }
+  blade.col = 3; blade.row = 2; foe.col = 4; foe.row = 2;
+  const base = api.calculateDamage(blade, foe);
+  api.setDamageRollOverride({ bonus: 5, crit: false });
+  const hp = foe.hp;
+  api.withInstantTimers(() => { api.selectUnit(blade.id); api.onAttackClick(blade.id, foe.id); });
+  assert(hp - foe.hp === base + 5, `the blow does base + 5 (${hp - foe.hp})`);
+  api.setDamageRollOverride(null);
+
+  const g2 = newGame().api;
+  g2.startBattle();
+  const b2 = unitByType(g2, TEAM_BLUE, "archer");
+  const f2 = unitByType(g2, TEAM_RED, "champion");
+  for (const u of [...g2.getUnits().values()]) if (u !== b2 && u !== f2) { u.alive = false; u.defeated = true; }
+  const base2 = g2.calculateDamage(b2, f2);
+  g2.setDamageRollOverride({ bonus: 2, crit: true });
+  const hp2 = f2.hp;
+  g2.withInstantTimers(() => { g2.selectUnit(b2.id); g2.onAttackClick(b2.id, f2.id); });
+  assert(hp2 - f2.hp === (base2 + 2) * 2, `a max hit does double (${hp2 - f2.hp})`);
+  g2.setDamageRollOverride(null);
+}
+
+section("113. The champion covers two squares (v1.13.1)");
+
+{
+  /* A blue champion at column 3 stands on columns 3 and 4; a foe beside the SECOND square can hurt it, and is hurt by its blade.
+   * (The champion also carries a bow that reaches far, so the blade is tested on its own.) */
+  const setup = (team, extra) => {
+    const { api } = newGame();
+    api.startBattle();
+    const champ = unitByType(api, team, "champion");
+    const foeTeam = team === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
+    const foe = unitByType(api, foeTeam, "footman");
+    const keep = [champ, foe];
+    if (extra) keep.push(unitByType(api, extra[0], extra[1]));
+    for (const u of [...api.getUnits().values()]) if (!keep.includes(u)) { u.alive = false; u.defeated = true; }
+    return { api, champ, foe, other: extra ? keep[2] : null };
+  };
+  let { api, champ, foe } = setup(TEAM_BLUE);
+  champ.col = 3; champ.row = 1;
+  assert(api.coverCells(champ).map(c => c.col).sort().join() === "3,4", "the blue champion at column 3 covers 3 and 4");
+  foe.col = 5; foe.row = 1;
+  assert(api.meleeStrikeAllowed(foe, foe, champ), "a foe beside the champion's second square can strike it with a blade");
+  assert(api.meleeStrikeAllowed(champ, champ, foe), "and the champion's blade reaches it from that square");
+  foe.col = 5; foe.row = 2;
+  assert(api.meleeStrikeAllowed(foe, foe, champ), "also diagonally beside the second square");
+  foe.col = 6; foe.row = 1;
+  assert(!api.meleeStrikeAllowed(foe, foe, champ) && !api.meleeStrikeAllowed(champ, champ, foe), "but a blade does not reach across two squares");
+  foe.col = 2; foe.row = 1;
+  assert(api.meleeStrikeAllowed(foe, foe, champ), "and it reaches the first square, as before");
+
+  /* The same for the crimson champion, whose second square is toward the blue side. */
+  ({ api, champ, foe } = setup(TEAM_RED));
+  champ.col = 6; champ.row = 1;
+  assert(api.coverCells(champ).map(c => c.col).sort().join() === "5,6", "the crimson champion at column 6 covers 5 and 6");
+  foe.col = 4; foe.row = 1;
+  assert(api.meleeStrikeAllowed(foe, foe, champ) && api.meleeStrikeAllowed(champ, champ, foe), "a foe beside the crimson champion's second square fights it too");
+
+  /* A real blow lands, and the foe answers it. */
+  ({ api, champ, foe } = setup(TEAM_BLUE));
+  champ.col = 3; champ.row = 1; foe.col = 5; foe.row = 1;
+  const foeHp = foe.hp;
+  api.setDamageRollOverride({ bonus: 3, crit: false });
+  api.withInstantTimers(() => { api.selectUnit(champ.id); api.onAttackClick(champ.id, foe.id); });
+  api.setDamageRollOverride(null);
+  assert(foe.hp < foeHp, "the champion strikes a foe beside its second square");
+  assert(foe.hasRipostedThisRound === true, "and the foe answers the champion");
+
+  /* The foe strikes first: the champion answers with a blade from its second square. */
+  ({ api, champ, foe } = setup(TEAM_BLUE));
+  const attacker = unitByType(api, TEAM_RED, "footman");
+  champ.col = 3; champ.row = 1;
+  attacker.col = 5; attacker.row = 1;
+  api.setDamageRollOverride({ bonus: 3, crit: false });
+  api.withInstantTimers(() => api.riposteAgainst(champ, attacker, () => {}));
+  api.setDamageRollOverride(null);
+  assert(attacker.hp < attacker.maxHp, "a champion struck beside its second square answers the blow");
+
+  /* A charger finds a place from which to strike the champion. */
+  const s2 = setup(TEAM_RED, [TEAM_BLUE, "chevalier"]);
+  s2.champ.col = 6; s2.champ.row = 1;
+  s2.other.col = 2; s2.other.row = 1; s2.other.hasMoved = false; s2.other.hasAttacked = false;
+  const cell = s2.api.findMeleeApproachCell(s2.other, s2.champ);
+  assert(cell !== null, "a charger finds a cell to strike the champion from");
+  assert(s2.api.meleeStrikeAllowed(s2.other, cell, s2.champ), "and the blade really reaches the champion from there");
+}
+
+section("114. A fighter turns to face whoever strikes it, and no phone vibration (v1.13.1)");
+
+{
+  const { api } = newGame();
+  api.startBattle();
+  const blade = unitByType(api, TEAM_BLUE, "footman");
+  const foe = unitByType(api, TEAM_RED, "footman");
+  for (const u of [...api.getUnits().values()]) if (u !== blade && u !== foe) { u.alive = false; u.defeated = true; }
+  /* The crimson footman looks left (toward the blue legion); the blue blade strikes it from behind. */
+  foe.col = 4; foe.row = 2; blade.col = 5; blade.row = 2;
+  assert(foe.facing === "left", "the crimson footman looks toward the blue side");
+  api.withInstantTimers(() => { api.selectUnit(blade.id); api.onAttackClick(blade.id, foe.id); });
+  assert(foe.facing === "right", "struck from behind it turns round");
+  assert(foe.hasRipostedThisRound === true, "and answers the blow");
+
+  /* An arrow from behind turns a fighter as well. */
+  const g = newGame().api;
+  g.startBattle();
+  const archer = unitByType(g, TEAM_BLUE, "archer");
+  const target = unitByType(g, TEAM_RED, "footman");
+  for (const u of [...g.getUnits().values()]) if (u !== archer && u !== target) { u.alive = false; u.defeated = true; }
+  target.col = 4; target.row = 2; archer.col = 6; archer.row = 2; target.facing = "left";
+  g.withInstantTimers(() => { g.selectUnit(archer.id); g.onAttackClick(archer.id, target.id); });
+  assert(target.facing === "right", "an arrow from behind turns a fighter to face the shooter");
+}
+
+{
+  const fsV = require("fs");
+  const code = fsV.readFileSync(__dirname + "/game.js", "utf8") + fsV.readFileSync(__dirname + "/feel.js", "utf8");
+  assert(!/navigator\s*\.\s*vibrate|\.vibrate\s*\(/.test(code), "nothing in the game vibrates the phone");
+  assert(/function onStartEndButtonClick\(\)[\s\S]{0,400}setSeed\(\(Date\.now\(\)/.test(code), "a real game takes its dice from the clock when START is pressed");
+}
+
+section("115. AI vs AI runs at x2, and the interface for phones (v1.13.1)");
+
+{
+  const { api } = newGame();
+  assert(api.timeScale() === 1, "playing a duel is always at normal speed");
+  assert(api.getSpectatorSpeed() === 2, "AI vs AI runs at x2 by default");
+  api.setBattleModeForTest("spectator");
+  assert(api.timeScale() === 0.5, "at x2 every delay is half as long");
+  assert(api.setSpectatorSpeed(4) === true && api.timeScale() === 0.25, "x4 quarters it");
+  assert(api.setSpectatorSpeed(1) === true && api.timeScale() === 1, "x1 is the normal pace");
+  assert(api.setSpectatorSpeed(3) === false && api.getSpectatorSpeed() === 1, "no other speed exists");
+  api.setSpectatorSpeed(1);
+  const seen = [];
+  for (let i = 0; i < 3; i++) { api.cycleSpectatorSpeed(); seen.push(api.getSpectatorSpeed()); }
+  assert(seen.join() === "2,4,1", "the speed button cycles x2, x4, x1");
+  api.setSpectatorSpeed(2);
+  api.setBattleModeForTest("player");
+  assert(api.timeScale() === 1, "and leaving AI vs AI returns to normal speed");
+
+  const fsU = require("fs");
+  const css = fsU.readFileSync(__dirname + "/style.css", "utf8").replace(/\r\n/g, "\n");
+  const html = fsU.readFileSync(__dirname + "/index.html", "utf8").replace(/\r\n/g, "\n");
+  for (const rule of ["attack-windup", "attack-lunge", "attack-draw", "attack-shoot", "hit-shake", "defeat-fade", "move-hop"]) {
+    assert(new RegExp("animation: " + rule + "(-red)? calc\\([0-9.]+s \\* var\\(--tscale, 1\\)\\)").test(css), `the ${rule} animation is scaled with the speed`);
+  }
+  assert(/transition: left calc\(1\.2s \* var\(--tscale, 1\)\)/.test(css), "so is the march");
+  assert(html.includes('id="speed-button"'), "the speed button is in the footer");
+
+  /* The phone footer is one row with only what is needed. */
+  const phone = css.slice(css.indexOf("PHONES: ONE ROW"));
+  assert(/@media \(max-width: 640px\)/.test(phone), "there is a phone layout");
+  assert(/\.hud-bar \{[^}]*display: flex;[^}]*flex-flow: row nowrap/.test(phone), "the footer is a single row");
+  for (const hidden of [".hud-turn", ".hud-log", ".hud-progression", ".sel-main", ".brace-button"]) {
+    assert(phone.includes(hidden), `${hidden} steps aside on a phone`);
+  }
+  assert(/body\.battle-on #mode-button/.test(phone), "during a battle the mode, turn and difficulty buttons step aside");
+  assert(/--art-h: min\(36cqh, 19\.9cqw\)/.test(css), "the upright troops are capped by the width, so they never outgrow the champion on a tall screen");
+  assert(/document\.body\.classList\.toggle\("battle-on"/.test(fsU.readFileSync(__dirname + "/game.js", "utf8")), "the page is flagged while a battle runs");
+}
+
+section("116. The commanders and the introduction (v1.13.1)");
+
+{
+  const fsC = require("fs");
+  const html = fsC.readFileSync(__dirname + "/index.html", "utf8").replace(/\r\n/g, "\n");
+  assert(html.includes('id="intro"') && html.includes('role="dialog"'), "there is an introduction");
+  assert((html.match(/class="intro-card"/g) || []).length === 2, "with two commanders to choose from");
+  assert(html.includes('data-commander="princess"') && html.includes('data-commander="prince"'), "the Princess and the Prince");
+  assert(html.includes('id="commander-blue"') && html.includes('id="commander-red"'), "each side of the field has a commander");
+  for (const kind of ["princess", "prince"]) for (const team of ["blue", "red"]) {
+    assert(fsC.existsSync(__dirname + `/assets/ui/portrait-${kind}-${team}.png`), `the ${kind} portrait for the ${team} legion exists`);
+  }
+  assert(/def draw_portrait\(kind, team\)/.test(fsC.readFileSync(__dirname + "/generate_troop_art.py", "utf8")), "the generator draws the portraits");
+  assert(/\?skipintro/.test(fsC.readFileSync(__dirname + "/verify_render.js", "utf8")), "the render test skips the introduction");
+
+  const { api } = newGame();
+  assert(api.otherCommander("princess") === "prince" && api.otherCommander("prince") === "princess", "the other legion gets the other commander");
+  assert(api.setCommander("prince") === true && api.getCommander() === "prince", "a commander can be chosen");
+  assert(api.setCommander("jester") === false && api.getCommander() === "prince", "and only the two exist");
+  api.setCommander("princess");
+}
+
+{
+  /* The keys belong to the introduction while it is open, and to the field afterwards. */
+  const { api } = newGame();
+  api.startBattle();
+  const foot = unitByType(api, TEAM_BLUE, "footman");
+  const press = (key) => api.handleGlobalKey({ key, target: { tagName: "BODY" }, preventDefault() {} });
+  api.showIntro();
+  api.withInstantTimers(() => { api.selectUnit(foot.id); press("d"); });
+  assert(foot.braced !== true, "while the introduction is open the keys do not reach the field");
+  api.hideIntro();
+  api.withInstantTimers(() => { api.selectUnit(foot.id); press("d"); });
+  assert(foot.braced === true, "afterwards D braces the selected fighter");
+  api.withInstantTimers(() => { api.selectUnit(unitByType(api, TEAM_BLUE, "archer").id); press("Escape"); });
+  assert(api.getState().selectedUnitId === null, "Escape lets go of the selection");
 }
 
 section("90. Troop mode — one activation per unit per round");

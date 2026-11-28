@@ -260,6 +260,14 @@
       osc("square", 900, 200, t, 0.05, 0.14, { pan: o.pan });
     },
     bolt_hit: function (t, o) { SOUNDS.heavy_hit(t, o); },
+    /* A MAX HIT (v1.13.1): the weight of a heavy blow, a bright ring and a rising sparkle. */
+    crit: function (t, o) {
+      SOUNDS.heavy_hit(t, o);
+      ring(rand(860, 960), t, 0.8, 0.16, o);
+      var sparkle = [1319, 1568, 1976, 2637];
+      for (var i = 0; i < sparkle.length; i++) osc("sine", sparkle[i], sparkle[i], t + 0.04 + i * 0.05, 0.4, 0.065, { att: 0.005, pan: o.pan });
+      noise(t, 0.35, 0.05, { type: "highpass", f0: 7000, att: 0.06, pan: o.pan });
+    },
 
     /* things that happen to the army */
     death: function (t, o) {
@@ -644,6 +652,29 @@
         ], { duration: dd, easing: "cubic-bezier(.2,.7,.3,1)" }, function () { liveParticles = Math.max(0, liveParticles - 1); node.remove(); });
       })(p, dx, dy, dur, grow, spin, kind);
     }
+  };
+
+  /* A short word that pops up where something happened and drifts away: "MAX HIT!". */
+  Feel.splash = function (text, x, y, ms) {
+    if (!layer) return null;
+    var sp = el("div", "fx-splash", layer);
+    sp.textContent = text;
+    sp.style.left = x + "px";
+    sp.style.top = y + "px";
+    var dur = ms || 1000;
+    if (reducedMotion() || !sp.animate) {
+      sp.style.opacity = "1";
+      setTimeout(function () { sp.remove(); }, dur);
+      return sp;
+    }
+    var a = sp.animate([
+      { transform: "translate(-50%, 0) scale(0.35)", opacity: 0 },
+      { transform: "translate(-50%, -10px) scale(1.3)", opacity: 1, offset: 0.14 },
+      { transform: "translate(-50%, -18px) scale(1)", opacity: 1, offset: 0.7 },
+      { transform: "translate(-50%, -46px) scale(1)", opacity: 0 }
+    ], { duration: dur, easing: "ease-out", fill: "forwards" });
+    a.onfinish = function () { sp.remove(); };
+    return sp;
   };
 
   /* A wide banner that sweeps across the field: turns, rounds, the result. */

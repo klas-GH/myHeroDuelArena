@@ -3,6 +3,49 @@
 Newest first. Versions 1.12.3 – 1.12.9 are summarised from the commit log; the
 older notes are kept as they were written.
 
+## v1.13.1 — a stronger champion, dice, a commander, and phones
+
+- **The stats.** The champion's armour is 30% (it was 18%), the highest of all (the
+  chevalier has 25%). The footman marches 2 steps (it was 1). The ballista has 54
+  health (it was 45, +20%): in a Party duel the whole crimson legion shot at it
+  in the first round.
+- **The roll of a blow.** Every blow that lands (blades, arrows, bolts, ripostes,
+  abilities) does the damage of the rules plus a roll of **1 to 6**. One blow in
+  twenty is a **MAX HIT** that does **double**, with a "MAX HIT!" splash (1 s), a
+  bright sound, a flash and a bigger number. The AI counts on the average roll. The
+  dice are the game's seeded dice, so a seeded simulation is still repeatable; when
+  you press START the seed is taken from the clock, so a real game is not. The
+  attack preview shows the range ("−13 to −18", the chance of a max hit, "may fell it").
+- **The champion covers two squares and can be hit on both.** Only its first square
+  counted, so an enemy beside its second square could neither hurt it nor be hurt by
+  it. A blade now reaches it from beside either square, it strikes from either, a
+  charger finds a place beside either, and it answers a blow from either.
+- **Struck from behind, a fighter turns to face the attacker** (from an arrow too),
+  and answers a blade from wherever it came.
+- **The introduction.** The game opens on a title screen where you choose your
+  commander, **the Princess or the Prince** (two new portraits, drawn in each army's
+  colours). The other commands the Crimson Legion. The portraits keep to each side
+  of the field with the health of each champion under them; the choice is remembered,
+  and a click on a portrait between battles reopens it. Enter and Space no longer start
+  a battle behind it.
+- **A single row on a phone.** The footer keeps only the actions of the selected
+  fighter and START / END TURN, the turn mode, the difficulty and the mode (the last
+  three step aside during a battle). The turn text, the fighter's figures, the combat
+  log and the level strip are left out.
+- **Footman and archer scale like the others on tablets and phones.** On a tall,
+  narrow screen they were limited only by their narrow box and came out taller than
+  the champion and the chevalier (the footman was 1.17x the champion's height; it is
+  now 0.88x, as on a desktop).
+- **AI vs AI at x2**, with a button for x1, x2 and x4. The speed is one number: every
+  delay and every animation of an action is scaled with it, so a blow keeps all its
+  beats (a battle took 91 s at x1, 45 s at x2, 23 s at x4).
+- **No phone vibration.** The game called the vibration API on every hit (and still
+  does not on any device); blows are shown and heard, not buzzed.
+- Keyboard: **D** braces the selected fighter, **Esc** lets go of the selection.
+- Tests: new sections 112-116 (stats, the roll and its statistics, the champion's two
+  squares from both sides, turning when struck, speed, the phone layout, the
+  commanders, the keys). 1250 rule assertions, 162 DOM assertions.
+
 ## v1.13.0 — game feel
 
 The game now sounds, moves and answers like a game. The rules are the same,

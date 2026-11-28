@@ -34,13 +34,13 @@ button switches between playing and spectating.
 
 ## The troops
 
-| Troop | HP | ATK | DEF | Move | Weapon |
-| --- | --- | --- | --- | --- | --- |
-| Champion | 90 | 20 | 8 | 2 | Blade (charge) and a bow (16 ATK) |
-| Footman | 60 | 12 | 6 | 1 | Blade |
-| Chevalier | 55 | 16 | 5 | 3 | Blade (charge) |
-| Ballista | 45 | 18 | 3 | 1 | Bolt, whole field |
-| Archer | 40 | 14 | 4 | 2 | Bow, whole field |
+| Troop | HP | ATK | DEF | Armour | Move | Weapon |
+| --- | --- | --- | --- | --- | --- | --- |
+| Champion | 90 | 20 | 8 | 30% | 2 | Blade (charge) and a bow (16 ATK); covers two squares |
+| Footman | 60 | 12 | 6 | 20% | 2 | Blade |
+| Chevalier | 55 | 16 | 5 | 25% | 3 | Blade (charge) |
+| Ballista | 54 | 18 | 3 | 12% | 1 | Bolt, whole field |
+| Archer | 40 | 14 | 4 | 15% | 2 | Bow, whole field |
 
 ## The rules
 
@@ -70,6 +70,15 @@ returns control. The lead alternates from round to round: the azure
 legion opens the first round, the crimson legion opens the second, and a round
 is closed when the legion that answered has finished its turn.
 
+**The roll of a blow.** Every blow that lands does the damage of the rules plus a
+roll of **1 to 6**, and one blow in twenty is a **MAX HIT** that does **double**
+(announced with "MAX HIT!"). A riposte rolls too (and is still a quarter weaker).
+Hover something you could strike to see the range before you strike it.
+
+**The champion covers two squares.** A blade reaches it from beside either of them,
+and it strikes from either, so an enemy that lands next to its second square can
+hurt it, and be hurt by it.
+
 **Bracing is an action like any other.** A fighter may brace behind its shield on
 any activation, however often it has done so before; bracing again just keeps
 the stance going (the +armour lasts until the fighter next moves or strikes).
@@ -77,7 +86,9 @@ the stance going (the +armour lasts until the fighter next moves or strikes).
 **Facing.** Every picture looks right; a fighter looks toward the enemy at the
 start and turns round to face whatever it acts on: it is drawn mirrored when it
 marches back toward its stronghold, strikes an enemy that has slipped behind it,
-or answers a blow from behind. It keeps that facing until it acts again.
+or answers a blow from behind. It keeps that facing until it acts again. A fighter that is struck turns to
+face whoever struck it, from behind or not, and a blade answers from wherever
+the blow came.
 
 **The pace of a blow.** A melee blow is a wind-up (0.7 s: the fighter gathers
 itself), a lunge whose peak is the moment the blow lands, and, if the defender
@@ -146,6 +157,24 @@ the fight. A watched battle is a display, not a battle the player took part
 in, so it pays nothing at all: no experience, no rewards, no level and no
 change to the saved profile.
 
+## The introduction, the commanders and the controls
+
+The game opens on an introduction: choose who commands the Azure Legion, **the
+Princess or the Prince** (click a portrait, or press 1 or 2); the other leads the
+Crimson Legion. The two portraits keep to each side of the field with the health
+of their champion under them, and the choice is remembered. Click a portrait
+between battles to choose again. (`index.html?skipintro` goes straight to the
+field.)
+
+Keyboard: **Enter** or **Space** start the battle or end the turn, **D** braces
+the selected fighter, **Esc** lets go of the selection.
+
+**AI vs AI** runs at **x2** by default; a button next to the mode button offers
+x1, x2 and x4. On a **phone** the footer is a single row with only what is needed:
+the actions of the selected fighter, and START / END TURN, the turn mode, the
+difficulty and the mode (those three step aside during a battle). The game never
+vibrates the phone.
+
 ## Sound and effects
 
 The game has a sound of its own for everything that happens: marching feet,
@@ -207,7 +236,7 @@ node balance.js         # seeded balance measurement, JSON out
 `regression.js` and `smoke_quick.js` load the shipped `game.js` into a
 sandboxed DOM stub instead of re-implementing the rules, so a test cannot pass
 while the game disagrees. Every suite prints `=== Results: N passed, M failed ===`
-and exits non-zero on failure. Current counts: 1150 rule assertions and 162 DOM assertions.
+and exits non-zero on failure. Current counts: 1250 rule assertions and 162 DOM assertions.
 
 ## Deploying
 

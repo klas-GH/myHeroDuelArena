@@ -19,7 +19,7 @@ const os = require("os");
 
 const ROOT = __dirname;
 const EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
-const PAGE = "file:///" + path.join(ROOT, "index.html").replace(/\\/g, "/");
+const PAGE = "file:///" + path.join(ROOT, "index.html").replace(/\\/g, "/") + "?skipintro";
 
 let passed = 0;
 let failed = 0;

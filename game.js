@@ -1,5 +1,5 @@
 /* ==========================================================================
-   myHeroDuelArena v1.13.0 — FIGHT IT, OR WATCH THE AI FIGHT IT
+   myHeroDuelArena v1.13.1 — FIGHT IT, OR WATCH THE AI FIGHT IT
    ==========================================================================
 
    SECTION GUIDE
@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.13.0";
+const APP_VERSION = "v1.13.1";
 
 const TEAM_BLUE = "blue";
 const TEAM_RED = "red";
@@ -98,10 +98,10 @@ const STATE_ENDED = "ended";
  */
 const UNIT_STATS = {
   archer:   { hp: 40, atk: 14, def: 4,  move: 2, range: 3, melee: false, armour: 0.15, special: null },
-  footman:  { hp: 60, atk: 12, def: 6,  move: 1, range: 1, melee: true,  armour: 0.20, special: null },
-  ballista: { hp: 45, atk: 18, def: 3,  move: 1, range: 4, melee: false, armour: 0.12, special: null },
+  footman:  { hp: 60, atk: 12, def: 6,  move: 2, range: 1, melee: true,  armour: 0.20, special: null },
+  ballista: { hp: 54, atk: 18, def: 3,  move: 1, range: 4, melee: false, armour: 0.12, special: null },
   chevalier:{ hp: 55, atk: 16, def: 5,  move: 3, range: 1, melee: true,  armour: 0.25, special: null },
-  champion: { hp: 90, atk: 20, def: 8,  move: 2, range: 1, melee: true,  armour: 0.18, special: "rally",
+  champion: { hp: 90, atk: 20, def: 8,  move: 2, range: 1, melee: true,  armour: 0.30, special: "rally",
               shot: { atk: 16 } }
 };
 
@@ -1084,6 +1084,48 @@ const pendingTimers = new Set();
  * full battle can be simulated without waiting for the animation delays. */
 let instantTimers = false;
 
+/* AI VS AI SPEED (v1.13.1)
+ *
+ * The show runs at x2 by default (a button offers x1, x2 and x4). The speed is one
+ * number: every delay goes through later(), which scales it, and the stylesheet
+ * scales the animations with the same number (--tscale on the field), so a blow
+ * keeps its beats (wind-up, lunge, impact) and just takes less time. Playing a
+ * duel yourself is always at x1.
+ */
+const SPECTATOR_SPEEDS = [1, 2, 4];
+let spectatorSpeed = 2;
+
+function timeScale() {
+  return battleMode === "spectator" ? 1 / spectatorSpeed : 1;
+}
+
+function applyTimeScale() {
+  if (typeof $battlefield !== "undefined" && $battlefield && $battlefield.style && $battlefield.style.setProperty) {
+    $battlefield.style.setProperty("--tscale", String(timeScale()));
+  }
+}
+
+function setSpectatorSpeed(speed) {
+  if (!SPECTATOR_SPEEDS.includes(speed)) return false;
+  spectatorSpeed = speed;
+  applyTimeScale();
+  updateSpeedButton();
+  try { if (typeof localStorage !== "undefined") localStorage.setItem("heroDuelArena.speed", String(speed)); } catch (e) { /* ignore */ }
+  return true;
+}
+
+function cycleSpectatorSpeed() {
+  const next = SPECTATOR_SPEEDS[(SPECTATOR_SPEEDS.indexOf(spectatorSpeed) + 1) % SPECTATOR_SPEEDS.length];
+  return setSpectatorSpeed(next);
+}
+
+function updateSpeedButton() {
+  const b = typeof document !== "undefined" && document.getElementById ? document.getElementById("speed-button") : null;
+  if (!b) return;
+  b.textContent = `Speed ×${spectatorSpeed}`;
+  b.classList.toggle("hidden", battleMode !== "spectator");
+}
+
 function later(fn, delay) {
   if (instantTimers) {
     fn();
@@ -1092,7 +1134,7 @@ function later(fn, delay) {
   const id = setTimeout(() => {
     pendingTimers.delete(id);
     fn();
-  }, delay);
+  }, Math.max(0, delay * timeScale()));
   pendingTimers.add(id);
   return id;
 }
@@ -1563,6 +1605,114 @@ function refreshAllHealthBars() {
     const unit = units.get(id);
     if (unit) updateUnitHealthBar(element, unit);
   });
+  updateCommanderBars();
+}
+
+/* 11b. THE COMMANDERS (v1.13.1)
+ *
+ * The game opens on an introduction where you choose who commands the Azure
+ * Legion: the Princess or the Prince. The other commands the Crimson Legion. Their
+ * portraits keep to each side of the field, with the health of each champion
+ * under them. The choice is remembered.
+ */
+const COMMANDERS = {
+  princess: { name: "PRINCESS" },
+  prince: { name: "PRINCE" }
+};
+let commander = "princess";
+let commanderChosenBefore = false; /* the "last choice" badge only means something once there is one */
+
+function otherCommander(kind) {
+  return kind === "princess" ? "prince" : "princess";
+}
+
+function applyCommanders() {
+  if (typeof document === "undefined" || !document.getElementById) return;
+  const sides = [["blue", commander], ["red", otherCommander(commander)]];
+  for (const [team, kind] of sides) {
+    const box = document.getElementById(`commander-${team}`);
+    if (!box || !box.querySelector) continue;
+    const img = box.querySelector("img");
+    const name = box.querySelector(".commander-name");
+    if (img) img.setAttribute("src", `assets/ui/portrait-${kind}-${team}.png`);
+    if (name) name.textContent = COMMANDERS[kind].name;
+  }
+}
+
+/* The champion's health under each portrait. */
+function updateCommanderBars() {
+  if (typeof document === "undefined" || !document.getElementById) return;
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const box = document.getElementById(`commander-${team}`);
+    if (!box || !box.querySelector) continue;
+    const champion = [...units.values()].find(u => u.team === team && u.type === "champion");
+    const bar = box.querySelector(".commander-hp i");
+    const pct = champion && champion.alive && !champion.defeated ? Math.max(0, Math.round(100 * champion.hp / champion.maxHp)) : 0;
+    if (bar && bar.style) bar.style.width = `${pct}%`;
+    if (box.classList) {
+      box.classList.toggle("fallen", pct === 0);
+      box.classList.toggle("wounded", pct > 0 && pct <= 35);
+    }
+  }
+}
+
+function setCommander(kind) {
+  if (!COMMANDERS[kind]) return false;
+  commander = kind;
+  commanderChosenBefore = true;
+  try { if (typeof localStorage !== "undefined") localStorage.setItem("heroDuelArena.commander", kind); } catch (e) { /* ignore */ }
+  applyCommanders();
+  return true;
+}
+
+function hideIntro() {
+  const intro = document.getElementById ? document.getElementById("intro") : null;
+  if (intro && intro.classList) intro.classList.add("hidden");
+}
+
+function showIntro() {
+  const intro = document.getElementById ? document.getElementById("intro") : null;
+  if (!intro || !intro.classList) return;
+  intro.classList.remove("hidden");
+  if (intro.querySelectorAll) {
+    for (const card of intro.querySelectorAll(".intro-card")) {
+      card.classList.toggle("chosen", commanderChosenBefore && card.getAttribute("data-commander") === commander);
+    }
+  }
+}
+
+function chooseCommander(kind) {
+  if (!setCommander(kind)) return;
+  fxSfx("horn_player");
+  hideIntro();
+}
+
+function initIntro() {
+  if (typeof document === "undefined" || !document.getElementById) return;
+  try {
+    const saved = typeof localStorage !== "undefined" ? localStorage.getItem("heroDuelArena.commander") : null;
+    if (saved && COMMANDERS[saved]) { commander = saved; commanderChosenBefore = true; }
+  } catch (e) { /* ignore */ }
+  applyCommanders();
+  const intro = document.getElementById("intro");
+  if (!intro || !intro.querySelectorAll) return;
+  for (const card of intro.querySelectorAll(".intro-card")) {
+    card.addEventListener("click", () => chooseCommander(card.getAttribute("data-commander")));
+    card.addEventListener("mouseenter", () => fxSfx("select"));
+  }
+  document.addEventListener("keydown", (e) => {
+    if (intro.classList.contains("hidden")) return;
+    if (e.key === "1") chooseCommander("princess");
+    else if (e.key === "2") chooseCommander("prince");
+  });
+  /* The commanders can be changed between battles by clicking a portrait. */
+  for (const team of ["blue", "red"]) {
+    const box = document.getElementById(`commander-${team}`);
+    if (box) box.addEventListener("click", () => { if (!battleActive) showIntro(); });
+  }
+  /* ?skipintro in the address goes straight to the field (for tests and demos). */
+  const skip = typeof location !== "undefined" && /[?&]skipintro\b/.test(location.search || "");
+  if (!skip) showIntro();
 }
 
 /* 12. SELECTION */
@@ -2077,7 +2227,7 @@ function isShielded(attackerPos, targetPos, defenderTeam, attackerTeam) {
  * fighter could not be struck by any blade. The reach of one cell still holds:
  * nothing behind the fighter is struck from further away than the adjacent
  * cell, and the rank in front of a distant target still covers it. */
-function meleeStrikeAllowed(attacker, attackerPos, targetPos, defenderTeam) {
+function meleeCellStrikeAllowed(attacker, attackerPos, targetPos, defenderTeam) {
   if (!attacker || !attacker.melee) return false;
   const forward = advanceSign(attacker.team);
   const step = (targetPos.col - attackerPos.col) * forward;
@@ -2086,6 +2236,30 @@ function meleeStrikeAllowed(attacker, attackerPos, targetPos, defenderTeam) {
   if (fieldDistance(attackerPos, targetPos) > getMeleeReach(attacker)) return false;
   const team = defenderTeam || (attacker.team === TEAM_BLUE ? TEAM_RED : TEAM_BLUE);
   return !isShielded(attackerPos, targetPos, team, attacker.team);
+}
+
+/* The cells a fighter covers when it stands at `pos` (where it is, by default):
+ * one, or two for the champion. */
+function coverCells(unit, pos) {
+  const p = pos || unit;
+  if (unit && unit.footprint && unit.footprint > 1) return footprintCells(unit, p.col, p.row);
+  return [{ col: p.col, row: p.row }];
+}
+
+/* The champion covers two cells, and a blade reaches it from beside EITHER of them, and
+ * strikes from either of them (v1.13.1). Before, only the champion's first cell
+ * counted, so an enemy standing beside its second cell could neither hurt it nor
+ * be hurt by it. For every other fighter this is the one-cell rule above. */
+function meleeStrikeAllowed(attacker, attackerPos, targetPos, defenderTeam) {
+  if (!attacker || !attacker.melee || !targetPos) return false;
+  const from = coverCells(attacker, attackerPos);
+  const to = targetPos.footprint && targetPos.footprint > 1 ? coverCells(targetPos, targetPos) : [{ col: targetPos.col, row: targetPos.row }];
+  for (const a of from) {
+    for (const t of to) {
+      if (meleeCellStrikeAllowed(attacker, a, t, defenderTeam)) return true;
+    }
+  }
+  return false;
 }
 
 /* Chevalier and champion may charge: close from any distance to an open
@@ -2146,11 +2320,13 @@ function findMeleeApproachCell(attacker, target) {
 
   const steps = getChargeSteps(attacker);
   const candidates = [];
-  for (const cell of getAdjacentCells(target.col, target.row)) {
-    const walk = steps.get(`${cell.col},${cell.row}`);
-    if (walk === undefined || walk === 0) continue;
-    if (!meleeStrikeAllowed(attacker, cell, target)) continue;
-    candidates.push({ col: cell.col, row: cell.row, walk });
+  /* Any cell it can walk to from which the blade reaches the target: beside
+   * either cell of a two-cell target, and with either cell of a two-cell attacker. */
+  for (const [key, walk] of steps) {
+    if (walk === 0) continue;
+    const [col, row] = key.split(",").map(Number);
+    if (!meleeStrikeAllowed(attacker, { col, row }, target)) continue;
+    candidates.push({ col, row, walk });
   }
   if (candidates.length === 0) return null;
   candidates.sort((a, b) => a.walk - b.walk || a.row - b.row || a.col - b.col);
@@ -2231,6 +2407,34 @@ function recordAction(kind, team) {
   const side = battleLedger.actions[team];
   if (!side || side[kind] === undefined) return;
   side[kind] += 1;
+}
+
+/* THE ROLL OF A BLOW (v1.13.1)
+ *
+ * calculateDamage is the damage a blow does by the rules, the same for the game
+ * and for the AI. A blow that actually lands adds a roll of 1 to 6 to it, and has
+ * a 1 in 20 chance of being a MAX HIT that does double. (The AI counts on the
+ * average roll, so it neither ignores nor relies on the luck.) The dice are the
+ * game's own seeded dice, so a seeded simulation is still exactly repeatable;
+ * when you press START the seed is taken from the clock, so a real game is not.
+ */
+const DAMAGE_BONUS_MIN = 1;
+const DAMAGE_BONUS_MAX = 6;
+const MAX_HIT_CHANCE = 0.05;
+const AVERAGE_DAMAGE_BONUS = (DAMAGE_BONUS_MIN + DAMAGE_BONUS_MAX) / 2;
+let damageRollOverride = null; /* tests: { bonus, crit } fixes the dice */
+
+function rollDamage(attacker, defender, options) {
+  const base = calculateDamage(attacker, defender, options);
+  let bonus, crit;
+  if (damageRollOverride) {
+    bonus = damageRollOverride.bonus;
+    crit = !!damageRollOverride.crit;
+  } else {
+    bonus = DAMAGE_BONUS_MIN + Math.floor(nextRandom() * (DAMAGE_BONUS_MAX - DAMAGE_BONUS_MIN + 1));
+    crit = nextRandom() < MAX_HIT_CHANCE;
+  }
+  return { base, bonus, crit, damage: (base + bonus) * (crit ? 2 : 1) };
 }
 
 /* 15. DAMAGE
@@ -2330,15 +2534,16 @@ function riposteAgainst(defender, attacker, onDone) {
   const el = unitElements.get(defender.id);
   const strike = () => {
     if (battleToken !== currentBattleToken) return;
-    const raw = calculateDamage(defender, attacker, {
+    const roll = rollDamage(defender, attacker, {
       attackerPos: defender,
       defenderPos: attacker
     });
-    const damage = Math.max(1, Math.round(raw * RIPOSTE_DAMAGE_FACTOR));
-    applyDamage(attacker.id, damage, { countDamage: true, team: defender.team, strike: "riposte" });
+    const damage = Math.max(1, Math.round(roll.damage * RIPOSTE_DAMAGE_FACTOR));
+    applyDamage(attacker.id, damage, { countDamage: true, team: defender.team, strike: "riposte", crit: roll.crit });
     recordAction("riposte", defender.team);
+    turnToFaceAttacker(attacker, defender);
     logEvent(
-      `${defender.displayName} ripostes against ${attacker.displayName} for ${damage} damage (−25%).`,
+      `${defender.displayName} ripostes against ${attacker.displayName} for ${damage} damage (−25%)${roll.crit ? " — MAX HIT!" : ""}.`,
       defender.team === TEAM_BLUE ? "player" : "ai"
     );
     if (!attacker.alive || attacker.defeated) {
@@ -2378,10 +2583,18 @@ function riposteAgainst(defender, attacker, onDone) {
 }
 
 /* The sound and the sparks of a blow landing. `strike`: melee | arrow | bolt | riposte | ability. */
-function fxImpact(target, dealt, strike, killed) {
+function fxImpact(target, dealt, strike, killed, crit) {
   if (!FEEL || dealt <= 0) return;
-  const heavy = dealt >= target.maxHp * 0.3;
+  const heavy = crit || dealt >= target.maxHp * 0.3;
   const p = fxPoint(target);
+  if (crit) {
+    fxSfx("crit", target);
+    if (p) {
+      FEEL.splash("MAX HIT!", p.x, p.y - 36, 1000);
+      FEEL.flash("#ffd36b", 0.34, 200);
+      FEEL.burst("clang", p.x, p.y, 18);
+    }
+  }
   if (strike === "arrow") fxSfx("arrow_hit", target);
   else if (strike === "bolt") fxSfx("bolt_hit", target);
   else if (strike === "riposte") fxSfx("riposte", target);
@@ -2425,6 +2638,13 @@ function setFacing(unit, direction) {
   unit.facing = direction;
   const el = unitElements.get(unit.id);
   if (el) el.dataset.facing = direction;
+}
+
+/* A fighter that is struck turns to face whoever struck it, from behind or not
+ * (v1.13.1), and a blade answers from wherever the blow came. */
+function turnToFaceAttacker(target, attacker) {
+  if (!target || !attacker || !target.alive || target.defeated) return;
+  faceTowardCol(target, attacker.col);
 }
 
 /* Turn toward a column. Level with it (the same column) the unit keeps its facing. */
@@ -2507,7 +2727,7 @@ function fxBattleBegins() {
   FEEL.startMusic();
   FEEL.sfx("horn_player");
   const sub = duel.active ? `Match ${duel.matchNumber} of ${DUEL_MATCH_LIMIT}` : getActiveMap().name;
-  FEEL.banner("BATTLE BEGINS", sub, "gold", 1100);
+  FEEL.banner("BATTLE BEGINS", sub, "gold", Math.round(1100 * timeScale()));
 }
 
 /* A new round: the gong, and in Troop mode and AI vs AI the round itself is announced. */
@@ -2515,7 +2735,7 @@ function fxAnnounceRound() {
   if (!FEEL || !battleActive) return;
   if (roundNumber > 1) FEEL.sfx("round");
   if (battleMode === "spectator" || getTurnModeId() === "troop") {
-    FEEL.banner(`ROUND ${roundNumber}`, roundLeader() === TEAM_BLUE ? "Azure opens" : "Crimson opens", "neutral", 850);
+    FEEL.banner(`ROUND ${roundNumber}`, roundLeader() === TEAM_BLUE ? "Azure opens" : "Crimson opens", "neutral", Math.round(850 * timeScale()));
   }
 }
 
@@ -2588,20 +2808,25 @@ function fxHoverUnit(unit) {
 
 /* What a blow would do, before it is struck. */
 function attackPreviewHtml(attacker, target) {
-  const damage = calculateDamage(attacker, target);
-  const left = Math.max(0, target.hp - damage);
-  const kills = left <= 0;
+  const base = calculateDamage(attacker, target);
+  const low = base + DAMAGE_BONUS_MIN;
+  const high = base + DAMAGE_BONUS_MAX;
+  const surely = target.hp <= low;
+  const maybe = target.hp <= high;
   let answer = 0;
-  if (!kills && getAttackKind(attacker, target) !== "ranged" && canRiposte(target, attacker)) {
+  if (!surely && getAttackKind(attacker, target) !== "ranged" && canRiposte(target, attacker)) {
     const raw = calculateDamage(target, attacker, { attackerPos: target, defenderPos: attacker });
-    answer = Math.max(1, Math.round(raw * RIPOSTE_DAMAGE_FACTOR));
+    answer = Math.max(1, Math.round((raw + AVERAGE_DAMAGE_BONUS) * RIPOSTE_DAMAGE_FACTOR));
   }
   return `<div class="fx-card-title fx-${attacker.team}">${attacker.displayName} → ${target.displayName}</div>` +
-    `<div class="fx-row"><span>Damage</span><b class="fx-hit">−${damage}</b></div>` +
-    (kills
+    `<div class="fx-row"><span>Damage</span><b class="fx-hit">−${low} to −${high}</b></div>` +
+    (surely
       ? '<div class="fx-kill">FELLS IT</div>'
-      : `<div class="fx-row"><span>Leaves</span><b>${left} / ${target.maxHp}</b></div>`) +
-    (answer ? `<div class="fx-row fx-warn"><span>It answers</span><b>−${answer}</b></div>` : "");
+      : maybe
+        ? '<div class="fx-kill">MAY FELL IT</div>'
+        : `<div class="fx-row"><span>Leaves</span><b>${Math.max(0, target.hp - high)}–${target.hp - low} / ${target.maxHp}</b></div>`) +
+    `<div class="fx-row"><span>Max hit (${Math.round(MAX_HIT_CHANCE * 100)}%)</span><b>−${(base + DAMAGE_BONUS_MIN) * 2} to −${(base + DAMAGE_BONUS_MAX) * 2}</b></div>` +
+    (answer ? `<div class="fx-row fx-warn"><span>It answers</span><b>about −${answer}</b></div>` : "");
 }
 
 function fxPreviewAttack(attacker, target) {
@@ -2701,20 +2926,12 @@ const RIPOSTE_DAMAGE_FACTOR = 0.75;
 
 /* A device that can buzz is told about every blow, so the hit can be felt
  * as well as seen. Devices that cannot buzz are left alone. */
-function vibrateOnHit() {
-  if (typeof navigator === "undefined") return;
-  if (!navigator || typeof navigator.vibrate !== "function") return;
-  try {
-    navigator.vibrate(HIT_FLASH_MS);
-  } catch (err) {
-    /* A device that refuses to buzz is not a reason to stop the fight. */
-  }
-}
-function showDamagePop(targetId, amount, kind, heavy) {
+/* The game never vibrates the phone (v1.13.1): blows are shown and heard, not buzzed. */
+function showDamagePop(targetId, amount, kind, heavy, crit) {
   const el = unitElements.get(targetId);
   if (!el) return;
   const pop = document.createElement("div");
-  pop.className = (kind === "kill" ? "damage-pop damage-pop-kill" : "damage-pop") + (heavy ? " damage-pop-heavy" : "");
+  pop.className = (kind === "kill" ? "damage-pop damage-pop-kill" : "damage-pop") + (heavy ? " damage-pop-heavy" : "") + (crit ? " damage-pop-crit" : "");
   pop.textContent = String(amount);
   el.appendChild(pop);
   later(() => {
@@ -2732,12 +2949,13 @@ function applyDamage(targetId, amount, options) {
   const dealt = hpBefore - target.hp;
 
   /* The number of the blow, shown on the field. */
-  if (dealt > 0) showDamagePop(targetId, dealt, target.hp <= 0 ? "kill" : "hit", dealt >= target.maxHp * 0.3);
+  if (dealt > 0) showDamagePop(targetId, dealt, target.hp <= 0 ? "kill" : "hit", dealt >= target.maxHp * 0.3, !!opts.crit);
 
   /* Only a real blow counts towards the damage reward, and only the health
    * that actually left the target counts: overkill is never rewarded. */
   if (opts.countDamage) recordDamage(opts.team || target.team, dealt);
-  fxImpact(target, dealt, opts.strike, target.hp <= 0);
+  fxImpact(target, dealt, opts.strike, target.hp <= 0, !!opts.crit);
+  if (target.type === "champion") updateCommanderBars();
 
   const el = unitElements.get(targetId);
   if (el) {
@@ -2749,7 +2967,6 @@ function applyDamage(targetId, amount, options) {
     el.classList.add("damaged");
     later(() => el.classList.remove("damaged"), HIT_FLASH_MS);
   }
-  vibrateOnHit();
 
   if (target.hp <= 0) {
     target.alive = false;
@@ -2863,9 +3080,11 @@ function canAiUseAbility(unit, ability, targetId) {
 /* Applies the effect of an ability to the battlefield. */
 function applyAbilityEffect(unit, ability, target) {
   if (ability.type === "offensive") {
-    const damage = calculateDamage(unit, target, { extraDamage: ability.damageBonus });
-    applyDamage(target.id, damage, { countDamage: true, team: unit.team });
-    logEvent(`${unit.displayName} uses ${ability.name} on ${target.displayName} for ${damage} damage.`, unit.team === TEAM_BLUE ? "player" : "ai");
+    const roll = rollDamage(unit, target, { extraDamage: ability.damageBonus });
+    const damage = roll.damage;
+    applyDamage(target.id, damage, { countDamage: true, team: unit.team, strike: "ability", crit: roll.crit });
+    turnToFaceAttacker(target, unit);
+    logEvent(`${unit.displayName} uses ${ability.name} on ${target.displayName} for ${damage} damage${roll.crit ? " — MAX HIT!" : ""}.`, unit.team === TEAM_BLUE ? "player" : "ai");
     if (!target.alive || target.defeated) {
       logEvent(`${target.displayName} is defeated.`, "system");
     }
@@ -3426,7 +3645,7 @@ function evaluateAttackAction(attacker, target, attackerPos) {
   const pos = attackerPos || attacker;
   const profile = profileForTeam(attacker.team);
   const depth = tacticalDepth(attacker.team);
-  const damage = calculateDamage(attacker, target, { attackerPos: pos });
+  const damage = calculateDamage(attacker, target, { attackerPos: pos }) + AVERAGE_DAMAGE_BONUS;
   const lethal = damage >= target.hp;
 
   /* 1. The blow itself. */
@@ -3464,7 +3683,7 @@ function evaluateAttackAction(attacker, target, attackerPos) {
    *    attacker lives through the exchange. A target that falls cannot land
    *    it, so a killing blow is never a suicide. */
   if (depth.survival > 0 && !lethal) {
-    const counter = calculateDamage(target, attacker, { attackerPos: target, defenderPos: pos });
+    const counter = calculateDamage(target, attacker, { attackerPos: target, defenderPos: pos }) + AVERAGE_DAMAGE_BONUS;
     if (attacker.hp - counter <= 0) {
       score -= depth.survival * AI_TUNING.suicidalPenalty;
     }
@@ -3578,7 +3797,7 @@ function bestAttackFrom(unit, cell) {
   for (const target of getValidTargets(unit, cell)) {
     const score = evaluateAttackAction(unit, target, cell);
     if (!best || score > best.score) {
-      const damage = calculateDamage(unit, target, { attackerPos: cell });
+      const damage = calculateDamage(unit, target, { attackerPos: cell }) + AVERAGE_DAMAGE_BONUS;
       best = { target, score, lethal: damage >= target.hp };
     }
   }
@@ -3614,7 +3833,7 @@ function countThreatenedBeneficiaries(unit, ability) {
 function evaluateAbilityAction(unit, ability, target) {
   const profile = profileForTeam(unit.team);
   if (ability.type === "offensive") {
-    const damage = calculateDamage(unit, target, { extraDamage: ability.damageBonus });
+    const damage = calculateDamage(unit, target, { extraDamage: ability.damageBonus }) + AVERAGE_DAMAGE_BONUS;
     const kills = damage >= target.hp;
     let score = damage * AI_TUNING.offensiveAbilityDamage;
     if (kills) score += AI_TUNING.killBonus + targetValue(target) + AI_TUNING.offensiveAbilityBonus * profile.abilityDrive;
@@ -3967,11 +4186,13 @@ function performAiAttack(unit, target) {
       attackerEl.classList.remove("drawing");
     }
 
-    const damage = calculateDamage(unit, target);
-    applyDamage(target.id, damage, { countDamage: true, team: unit.team, strike: strikeKind });
+    const roll = rollDamage(unit, target);
+    const damage = roll.damage;
+    applyDamage(target.id, damage, { countDamage: true, team: unit.team, strike: strikeKind, crit: roll.crit });
     recordAction("attack", unit.team);
+    turnToFaceAttacker(target, unit);
 
-    logEvent(`${unit.displayName} attacks ${target.displayName} for ${damage} damage.`, "ai");
+    logEvent(`${unit.displayName} attacks ${target.displayName} for ${damage} damage${roll.crit ? " — MAX HIT!" : ""}.`, "ai");
 
     /* The riposte is a beat of its own; the turn moves on when it is over. */
     riposteAgainst(target, unit, () => {
@@ -4759,6 +4980,10 @@ function resetField(options) {
 function updateActionButtons() {
   if (!$modeButton) return;
   $modeButton.disabled = battleActive;
+  applyTimeScale();
+  updateSpeedButton();
+  /* The stylesheet uses this on a phone: during a battle the footer keeps only what is needed. */
+  if (document.body && document.body.classList) document.body.classList.toggle("battle-on", !!battleActive);
   $modeButton.textContent = battleMode === "spectator" ? "AI vs AI" : "Hum vs AI";
   updateEndTurnButton();
 }
@@ -5457,11 +5682,13 @@ function executeAttack(attackerId, targetId, preferredKind) {
 function finishAttackResolve(attacker, target, attackerId, targetId, strikeKind) {
   if (battleToken !== currentBattleToken) return;
 
-  const damage = calculateDamage(attacker, target);
-  applyDamage(targetId, damage, { countDamage: true, team: attacker.team, strike: strikeKind || "melee" });
+  const roll = rollDamage(attacker, target);
+  const damage = roll.damage;
+  applyDamage(targetId, damage, { countDamage: true, team: attacker.team, strike: strikeKind || "melee", crit: roll.crit });
   recordAction("attack", attacker.team);
+  turnToFaceAttacker(target, attacker);
 
-  logEvent(`${attacker.displayName} attacks ${target.displayName} for ${damage} damage.`, "player");
+  logEvent(`${attacker.displayName} attacks ${target.displayName} for ${damage} damage${roll.crit ? " — MAX HIT!" : ""}.`, "player");
 
   /* The riposte is a beat of its own (v1.13.0); the rest of the action waits
    * for it, and the player stays locked out until it is over. */
@@ -5518,7 +5745,8 @@ function spawnProjectile(attacker, target, style) {
 
   /* Force layout then animate position. */
   void proj.offsetWidth;
-  proj.style.transition = `left ${RANGED_FLIGHT_MS}ms linear, top ${RANGED_FLIGHT_MS}ms linear`;
+  const flightMs = Math.round(RANGED_FLIGHT_MS * timeScale());
+  proj.style.transition = `left ${flightMs}ms linear, top ${flightMs}ms linear`;
   proj.style.left = x1 + "px";
   proj.style.top = y1 + "px";
 
@@ -5569,6 +5797,15 @@ function animateChargeTo(attacker, cell, onDone) {
 /* 25. INITIALISATION */
 
 function initGame() {
+  try {
+    const saved = typeof localStorage !== "undefined" ? Number(localStorage.getItem("heroDuelArena.speed")) : 0;
+    if (SPECTATOR_SPEEDS.includes(saved)) spectatorSpeed = saved;
+  } catch (e) { /* ignore */ }
+  const speedButton = document.getElementById ? document.getElementById("speed-button") : null;
+  if (speedButton && speedButton.addEventListener) speedButton.addEventListener("click", cycleSpectatorSpeed);
+  applyTimeScale();
+  updateSpeedButton();
+  initIntro();
   loadChampionProgression();
   initArmies();
   renderArmies();
@@ -5619,14 +5856,31 @@ function initGame() {
     $iconRanged.addEventListener("click", () => onActionIconClick("ranged"));
   }
 
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onStartEndButtonClick();
-    }
-  });
+  window.addEventListener("keydown", handleGlobalKey);
 
   console.log(`${APP_NAME} ${APP_VERSION} initialized.`);
+}
+
+/* The keyboard: Enter or Space starts the battle or ends the turn; D braces the
+ * selected fighter (the defence stand); Esc lets go of the selection. While the
+ * introduction is open it has the keys (1 and 2 choose a commander) and the field
+ * does not react (v1.13.1; Enter used to start a battle behind the introduction). */
+function handleGlobalKey(e) {
+  const intro = typeof document !== "undefined" && document.getElementById ? document.getElementById("intro") : null;
+  if (intro && intro.classList && !intro.classList.contains("hidden")) return;
+  if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || "")) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    onStartEndButtonClick();
+  } else if (e.key === "d" || e.key === "D") {
+    onActionIconClick("defend");
+  } else if (e.key === "Escape") {
+    if (currentTurn === "player" && selectedUnitId && !actionLock) {
+      clearSelection();
+      updateBattleStatus();
+    }
+  }
 }
 
 /* Handle clicks on the Shield / Sword / Bow icons. */
@@ -5670,6 +5924,9 @@ function onActionIconClick(action) {
  * under way — it ends the player's turn. */
 function onStartEndButtonClick() {
   if (!battleActive) {
+    /* A real game rolls real dice: the seed comes from the clock. (Tests and
+     * simulations never press this button, so they stay exactly repeatable.) */
+    setSeed((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
     if (duel.active && !duel.finished && gameState === STATE_ENDED) {
       /* The duel is still open: the next match of the series. */
       startNextDuelMatch();
@@ -5904,6 +6161,16 @@ if (typeof window !== "undefined") {
     beginPlayerTurn,
     unitHasLegalAction,
     faceTowardCol,
+    handleGlobalKey, hideIntro, showIntro, chooseCommander,
+    setCommander, otherCommander, updateCommanderBars,
+    getCommander: () => commander,
+    timeScale, setSpectatorSpeed, cycleSpectatorSpeed,
+    getSpectatorSpeed: () => spectatorSpeed,
+    setBattleModeForTest: (m) => { battleMode = m; },
+    rollDamage,
+    coverCells,
+    setDamageRollOverride: (o) => { damageRollOverride = o; },
+    DAMAGE_BONUS_MIN, DAMAGE_BONUS_MAX, MAX_HIT_CHANCE,
     setFacing,
     defaultFacing,
     MELEE_WINDUP_MS, MELEE_STRIKE_MS, MELEE_IMPACT_MS, RIPOSTE_BEAT_MS, RIPOSTE_WINDUP_MS, RIPOSTE_RECOVER_MS, RANGED_DRAW_MS, RANGED_FLIGHT_MS,

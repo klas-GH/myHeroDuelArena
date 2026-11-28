@@ -840,6 +840,144 @@ def draw_champion(team):
     return sheet.copy().resize((int(CH_W * 0.72), int(CH_H * 0.72)), Image.LANCZOS)
 
 
+PORTRAIT_W, PORTRAIT_H = 480, 560
+UI_DIR = os.path.join(ROOT, "assets", "ui")
+
+
+def draw_portrait(kind, team):
+    """A commander's portrait (v1.13.1): the Princess or the Prince, a bust in the
+    colours of an army, with a crown set with a gem of that colour. They are shown
+    in the introduction and then keep to each side of the field."""
+    cloth_hi, cloth_lo = TEAMS[team]["cloth"]; cloth_dk = TEAMS[team]["cloth_lo"]
+    sheet = Sheet((PORTRAIT_W * SS, PORTRAIT_H * SS)); c = Ctx(sheet, 1.0, 0)
+    P = kind == "princess"
+    HAIR_HI, HAIR, HAIR_LO = ((246, 202, 108), (214, 150, 62), (150, 94, 38)) if P else ((158, 108, 66), (104, 66, 40), (62, 38, 24))
+    SK_HI, SK = (246, 208, 172), (228, 176, 138)
+    gem = cloth_hi
+
+    # ---- back hair (the princess's long hair streams behind her shoulders)
+    if P:
+        c.poly([(150, 170), (118, 230), (96, 330), (84, 450), (104, 540), (170, 552), (196, 470), (176, 380), (178, 280)], HAIR_HI, HAIR, ow=5)
+        c.poly([(330, 170), (362, 230), (384, 330), (396, 450), (376, 540), (310, 552), (284, 470), (304, 380), (302, 280)], HAIR_HI, HAIR, ow=5)
+        c.oval([140, 110, 340, 420], HAIR, HAIR_LO, ow=5)
+        for x0 in (110, 132, 100):
+            c.line([(x0 + 10, 250), (x0 - 4, 330), (x0 + 8, 430), (x0 + 6, 520)], HAIR_LO, 3)
+        for x0 in (370, 348, 380):
+            c.line([(x0 - 10, 250), (x0 + 4, 330), (x0 - 8, 430), (x0 - 6, 520)], HAIR_LO, 3)
+    else:
+        # a short cape of the army's colour behind the shoulders
+        c.poly([(70, 560), (86, 440), (150, 392), (330, 392), (394, 440), (410, 560)], cloth_hi, cloth_dk, ow=5)
+
+    # ---- shoulders and clothes
+    if P:
+        c.poly([(54, 560), (76, 470), (140, 428), (210, 414), (270, 414), (340, 428), (404, 470), (426, 560)], cloth_hi, cloth_dk, ow=5)
+        c.poly([(70, 560), (88, 486), (150, 446), (214, 430), (266, 430), (330, 446), (392, 486), (410, 560)], shade(cloth_hi, 0.10), cloth_lo, outline=None, ow=0)
+        # sleeves puffed at the shoulders, with a golden trim
+        for sx in (104, 376):
+            c.oval([sx - 56, 440, sx + 56, 560], cloth_hi, cloth_dk, ow=5)
+            c.line([(sx - 50, 500), (sx + 50, 500)], GOLD, 5)
+        # the neckline: skin, with a golden edge and a jewelled necklace
+        c.poly([(196, 414), (284, 414), (306, 450), (240, 500), (174, 450)], SK_HI, SK, ow=4)
+        c.line([(196, 414), (174, 450), (240, 500), (306, 450), (284, 414)], GOLD, 6, outline=OUTLINE, ow=2)
+        c.line(bezier((190, 424), (240, 474), (290, 424)), GOLD, 4, outline=OUTLINE, ow=1.5)
+        c.poly([(240, 456), (254, 476), (240, 498), (226, 476)], gem, cloth_dk, ow=3)
+        c.oval([236, 462, 246, 472], WHITE, outline=None, ow=0)
+    else:
+        c.poly([(54, 560), (76, 476), (140, 436), (210, 424), (270, 424), (340, 436), (404, 476), (426, 560)], POL_HI, POL_LO, ow=5)
+        c.poly([(76, 560), (96, 490), (152, 456), (214, 446), (266, 446), (328, 456), (384, 490), (404, 560)], (240, 246, 253), POL, outline=None, ow=0)
+        for sx in (98, 382):
+            c.oval([sx - 58, 436, sx + 58, 540], POL_HI, POL_LO, ow=5)
+            c.oval([sx - 38, 450, sx + 14, 484], (252, 254, 255), POL, outline=None, ow=0)
+            c.line([(sx - 54, 514), (sx + 54, 514)], GOLD, 5)
+        # tabard of the army's colour with a golden diamond, and a gorget at the throat
+        c.poly([(176, 470), (304, 470), (320, 560), (160, 560)], cloth_hi, cloth_dk, ow=5)
+        c.poly([(240, 488), (270, 522), (240, 556), (210, 522)], GOLD_HI, GOLD_LO, ow=4)
+        c.poly([(190, 414), (290, 414), (308, 448), (240, 470), (172, 448)], POL_HI, POL_LO, ow=5)
+        c.line([(178, 440), (240, 462), (302, 440)], GOLD, 4)
+
+    # ---- neck
+    c.poly([(212, 306), (268, 306), (276, 424), (204, 424)], SK, shade(SK, -0.12), ow=4)
+    c.poly([(210, 340), (270, 340), (274, 380), (206, 380)], shade(SK, -0.04), shade(SK, -0.12), outline=None, ow=0)
+
+    # ---- ears (the prince's show; the princess's are under her hair)
+    if not P:
+        for ex in (158, 322):
+            c.oval([ex - 12, 232, ex + 12, 282], SK, shade(SK, -0.1), ow=4)
+
+    # ---- the face
+    if P:
+        c.poly([(160, 214), (162, 178), (196, 150), (240, 142), (284, 150), (318, 178), (320, 214), (314, 266), (292, 308), (262, 330), (240, 334), (218, 330), (188, 308), (166, 266)], SK_HI, SK, ow=5)
+    else:
+        c.poly([(160, 214), (162, 178), (196, 152), (240, 146), (284, 152), (318, 178), (320, 214), (318, 268), (300, 312), (268, 332), (240, 336), (212, 332), (180, 312), (162, 268)], SK_HI, SK, ow=5)
+        c.poly([(166, 268), (178, 308), (212, 332), (196, 304), (178, 262)], shade(SK, -0.08), shade(SK, -0.14), outline=None, ow=0)
+    # blush
+    for bx in (192, 288):
+        sheet.raw(lambda d, s, bx=bx: d.ellipse([(bx - 24) * s, 278 * s, (bx + 24) * s, 304 * s], fill=(240, 120, 120, 70)))
+
+    # ---- eyes
+    iris = (60, 138, 116) if P else (92, 64, 40)
+    for ex, side in ((204, -1), (276, 1)):
+        sw, sh = (22, 12) if P else (20, 10)
+        c.oval([ex - sw, 250 - sh, ex + sw, 250 + sh], WHITE, (228, 232, 240), ow=3)
+        c.oval([ex - 11, 250 - 12, ex + 11, 250 + 12], iris, shade(iris, -0.3), outline=None, ow=0)
+        c.oval([ex - 5, 250 - 6, ex + 5, 250 + 6], (22, 18, 20), outline=None, ow=0)
+        c.oval([ex + 2, 250 - 10, ex + 8, 250 - 4], WHITE, outline=None, ow=0)
+        # the upper lid, heavy and dark, with a flick at the outer corner
+        c.line(bezier((ex - sw, 252), (ex, 250 - sh - 6), (ex + sw, 252)), (30, 22, 22), 5 if P else 4)
+        c.line([(ex + side * sw, 252), (ex + side * (sw + 8), 246)], (30, 22, 22), 3)
+        # the brow
+        if P:
+            c.line(bezier((ex - 22, 226), (ex, 214), (ex + 22, 224)), HAIR_LO, 5)
+        else:
+            c.line([(ex - 24, 226), (ex + 22, 218)] if side < 0 else [(ex - 22, 218), (ex + 24, 226)], HAIR_LO, 8)
+
+    # ---- nose and mouth
+    c.line([(240, 262), (236, 288), (246, 293)], shade(SK, -0.32), 3)
+    c.dot([232, 291, 238, 296], fill=(150, 100, 86, 200)); c.dot([242, 291, 248, 296], fill=(150, 100, 86, 200))
+    lip = (206, 82, 92) if P else (186, 108, 100)
+    c.poly([(214, 310), (228, 304), (240, 308), (252, 304), (266, 310), (240, 316)], lip, shade(lip, -0.25), ow=3)
+    c.poly([(216, 312), (240, 316), (264, 312), (252, 328), (240, 332), (228, 328)], shade(lip, 0.12), lip, ow=3)
+    c.line(bezier((210, 310), (240, 326), (270, 310)), (120, 50, 56), 2)
+
+    # ---- front hair
+    if P:
+        c.poly([(158, 214), (164, 168), (200, 134), (244, 126), (292, 136), (322, 170), (322, 214), (300, 186), (262, 160), (228, 168), (196, 192)], HAIR_HI, HAIR, ow=5)
+        c.line(bezier((210, 134), (240, 150), (300, 156)), shade(HAIR_HI, 0.1), 3)
+        c.poly([(158, 214), (146, 300), (152, 372), (176, 330), (180, 262), (190, 214)], HAIR_HI, HAIR, ow=5)
+        c.poly([(322, 214), (334, 300), (328, 372), (304, 330), (300, 262), (290, 214)], HAIR_HI, HAIR, ow=5)
+    else:
+        c.poly([(152, 220), (148, 164), (176, 114), (240, 98), (306, 114), (334, 164), (330, 220), (312, 186), (266, 158), (214, 166), (174, 200)], HAIR_HI, HAIR, ow=5)
+        c.line(bezier((176, 130), (230, 108), (300, 130)), shade(HAIR_HI, 0.12), 4)
+        for sx in (150, 330):
+            c.poly([(sx - 6, 214), (sx + 6, 214), (sx + 4, 276), (sx - 4, 276)], HAIR, HAIR_LO, ow=3)
+
+    # ---- the crown
+    if P:
+        c.poly([(176, 160), (240, 146), (304, 160), (300, 176), (240, 162), (180, 176)], GOLD_HI, GOLD_LO, ow=4)
+        for tx, th in ((200, 22), (240, 36), (280, 22)):
+            c.poly([(tx - 12, 158), (tx, 158 - th), (tx + 12, 158)], GOLD_HI, GOLD_LO, ow=3)
+        c.poly([(240, 112), (252, 132), (240, 152), (228, 132)], gem, cloth_dk, ow=3)
+        c.oval([236, 120, 244, 128], WHITE, outline=None, ow=0)
+        for tx in (200, 280):
+            c.oval([tx - 5, 130, tx + 5, 140], (250, 248, 240), (214, 210, 200), ow=2)
+        for ex in (156, 324):
+            c.line([(ex, 330), (ex, 352)], GOLD, 3)
+            c.oval([ex - 7, 350, ex + 7, 366], gem, cloth_dk, ow=2.5)
+    else:
+        c.poly([(164, 150), (316, 150), (318, 170), (162, 170)], GOLD_HI, GOLD_LO, ow=4)
+        for tx, th in ((184, 20), (212, 28), (240, 38), (268, 28), (296, 20)):
+            c.poly([(tx - 11, 152), (tx, 152 - th), (tx + 11, 152)], GOLD_HI, GOLD_LO, ow=3)
+            c.oval([tx - 4, 150 - th - 3, tx + 4, 150 - th + 5], (250, 248, 240), (214, 210, 200), ow=2)
+        c.poly([(240, 128), (252, 148), (240, 168), (228, 148)], gem, cloth_dk, ow=3)
+        c.oval([236, 136, 244, 144], WHITE, outline=None, ow=0)
+    for gx, gy, gr in ((244, 124, 14), (170, 176, 9)):
+        c.sparkle(gx, gy, gr)
+    return sheet.copy().resize((int(PORTRAIT_W * 0.75), int(PORTRAIT_H * 0.75)), Image.LANCZOS)
+
+
+PORTRAITS = ("princess", "prince")
+
+
 BUILDERS = {
     "footman": draw_footman,
     "archer": draw_archer,
@@ -868,6 +1006,19 @@ def trim_to_figure(image, margin=2):
     return image.crop((left, top, right, bottom))
 
 
+def main_portraits(only=None):
+    """Draw the commanders' portraits: python generate_troop_art.py princess prince"""
+    os.makedirs(UI_DIR, exist_ok=True)
+    for kind in PORTRAITS:
+        if only and kind not in only:
+            continue
+        for team in ("blue", "red"):
+            image = draw_portrait(kind, team)
+            path = os.path.join(UI_DIR, f"portrait-{kind}-{team}.png")
+            image.save(path, "PNG", optimize=True)
+            print(f"wrote {os.path.relpath(path, ROOT)} ({image.width}x{image.height})")
+
+
 def main(only=None):
     """Draw every troop, or only the named ones: python generate_troop_art.py champion"""
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -884,4 +1035,10 @@ def main(only=None):
 
 if __name__ == "__main__":
     import sys
-    main(sys.argv[1:] or None)
+    names = sys.argv[1:]
+    troops = [n for n in names if n not in PORTRAITS]
+    portraits = [n for n in names if n in PORTRAITS]
+    if not names or troops:
+        main(troops or None)
+    if not names or portraits:
+        main_portraits(portraits or None)
