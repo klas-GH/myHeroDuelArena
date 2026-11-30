@@ -32,9 +32,10 @@ On Windows, `startSrvLocal.bat` does the same and opens the browser.
 Press **16-TEAM CUP** between battles to enter the single-elimination tournament:
 Round of 16, quarterfinals, semifinals and final. Win your best-of-three duel in
 each round to advance and earn the champion's cup. The other eleven bracket
-duels are simulated by the same AI and battle rules. All sixteen entrants use
-the current mirrored seven-unit armies; their names distinguish bracket slots,
-not different stat profiles.
+duels are finalized in the background by the same AI and battle rules; their
+individual battles are not shown. Their winners feed the bracket automatically.
+All sixteen entrants use the current mirrored seven-unit armies; their names
+distinguish bracket slots, not different stat profiles.
 
 `quick_Guide.txt` has the same in a printable form. The **Hum vs AI / AI vs AI**
 button switches between playing and spectating.
@@ -243,7 +244,8 @@ node balance.js         # seeded balance measurement, JSON out
 `regression.js` and `smoke_quick.js` load the shipped `game.js` into a
 sandboxed DOM stub instead of re-implementing the rules, so a test cannot pass
 while the game disagrees. Every suite prints `=== Results: N passed, M failed ===`
-and exits non-zero on failure. Current counts: 1284 rule assertions and 165 DOM assertions.
+and exits non-zero on failure. Current counts: 1286 rule assertions and
+165 DOM assertions.
 
 ## Deploying
 

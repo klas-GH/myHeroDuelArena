@@ -3236,6 +3236,8 @@ section("86c. The 16-team tournament advances and awards its cup");
     "the opening bracket has eight Round of 16 matches");
   assert(state.simulating === true && state.simulationsThisRound === 7,
     "the seven non-player Round of 16 matches are simulated");
+  assert(!doc.getElementById("intro").classList.contains("hidden"),
+    "the tournament screen stays open while AI matches resolve");
   assert(api.setDifficulty("hard") === false, "difficulty cannot change during a tournament");
   assert(api.selectMap("broken_pass") === false, "the battlefield cannot change during a tournament");
 
@@ -3243,6 +3245,8 @@ section("86c. The 16-team tournament advances and awards its cup");
   state = api.getTournamentState();
   assert(state.simulating === false && state.aiMatchesSimulated === 7,
     "the first opponent is ready after seven AI duels");
+  assert(api.getDuelState().active === false,
+    "AI results are finalized without leaving a match active");
   assert(state.opponent === "Silver Standard", `the top seed faces seed 16 (${state.opponent})`);
 
   const expectedRounds = ["Round of 16", "Quarterfinals", "Semifinals", "Final"];

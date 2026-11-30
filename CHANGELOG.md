@@ -3,6 +3,15 @@
 Newest first. Versions 1.12.3 – 1.12.9 are summarised from the commit log; the
 older notes are kept as they were written.
 
+## v1.14.1 — commander portraits and quiet bracket simulations
+
+- Replaced the commander-choice portraits with original, scalable vector
+  artwork and added a clearer selected-card treatment.
+- AI-only tournament duels now run behind the tournament screen; only their
+  completed outcomes feed the bracket, with no battlefield scene shown.
+- Broader battlefield art remains in its established pixel-fantasy style.
+- Tests: 1286 rule assertions and 165 DOM assertions.
+
 ## v1.14.0 — the 16-team cup
 
 - **A commander screen between duels.** After a best-of-three series, return to

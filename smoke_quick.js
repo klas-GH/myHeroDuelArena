@@ -302,7 +302,8 @@ const requiredClasses = [
   "map-tagline", "map-preview", "map-preview-cell", "battle-report", "report-head",
   "report-outcome", "report-map", "report-difficulty", "report-grid", "report-cell",
   "report-label", "report-value", "report-breakdown", "report-level",
-  "spectating", "draw", "ai-turn-blue-active", "tournament-notice", "tournament-cup"
+  "spectating", "draw", "ai-turn-blue-active", "tournament-notice", "tournament-cup",
+  "tournament-simulating"
 ];
 
 const missingClasses = requiredClasses.filter(c => !css.includes(`.${c}`));

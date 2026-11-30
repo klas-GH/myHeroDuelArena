@@ -1,5 +1,5 @@
 /* ==========================================================================
-   myHeroDuelArena v1.14.0 — FIGHT IT, OR WATCH THE AI FIGHT IT
+   myHeroDuelArena v1.14.1 — FIGHT IT, OR WATCH THE AI FIGHT IT
    ==========================================================================
 
    SECTION GUIDE
@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.14.0";
+const APP_VERSION = "v1.14.1";
 
 const TEAM_BLUE = "blue";
 const TEAM_RED = "red";
@@ -1710,6 +1710,9 @@ function hideIntro() {
 
 function updateTournamentUI() {
   const noticeVisible = tournament.active || !!tournament.champion || !!tournament.eliminatedBy;
+  if (document.body && document.body.classList) {
+    document.body.classList.toggle("tournament-simulating", tournament.active && tournament.simulating);
+  }
   if ($tournamentNotice && $tournamentNotice.classList) {
     $tournamentNotice.classList.toggle("hidden", !noticeVisible);
     $tournamentNotice.classList.toggle("champion", !!tournament.champion);
