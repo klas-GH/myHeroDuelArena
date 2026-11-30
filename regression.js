@@ -4462,9 +4462,14 @@ section("115. AI vs AI runs at x2, and the interface for phones (v1.13.1)");
   assert(html.includes('id="speed-button"'), "the speed button is in the footer");
 
   /* The phone footer is one row with only what is needed. */
-  const phone = css.slice(css.indexOf("PHONES: ONE ROW"));
+  const phone = css.slice(css.indexOf("COMPACT PHONE & TABLET FOOTER"));
   assert(/@media \(max-width: 640px\)/.test(phone), "there is a phone layout");
   assert(/\.hud-bar \{[^}]*display: flex;[^}]*flex-flow: row nowrap/.test(phone), "the footer is a single row");
+  assert(/\.bottom-panel \{[^}]*padding: 2px 6px;/.test(phone), "the compact footer uses reduced vertical padding");
+  assert(/\.intro-cards \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/.test(css),
+    "mobile commander choices fit side by side");
+  assert(/@media \(max-height: 520px\) \{[\s\S]*?#arena \{[^}]*height: 100svh;[^}]*min-height: 0;[\s\S]*?\.landscape \{ min-height: 0; \}/.test(css),
+    "short screens constrain the battlefield to the viewport");
   for (const hidden of [".hud-turn", ".hud-log", ".hud-progression", ".sel-main", ".brace-button"]) {
     assert(phone.includes(hidden), `${hidden} steps aside on a phone`);
   }

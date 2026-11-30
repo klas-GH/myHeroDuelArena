@@ -3,6 +3,15 @@
 Newest first. Versions 1.12.3 – 1.12.9 are summarised from the commit log; the
 older notes are kept as they were written.
 
+## v1.14.3 — responsive commander screen and compact footer
+
+- Put both commander cards side by side on phones so the entry screen fits
+  short portrait viewports without hiding either choice.
+- Let short landscape screens use the available viewport height instead of
+  forcing an oversized battlefield.
+- Reduced compact footer padding while preserving the existing action targets.
+- Tests: 1295 rule assertions and 166 DOM assertions.
+
 ## v1.14.2 — clearer tournament results and compact footer
 
 - Added a compact live list of AI winners to the tournament screen; simulated
