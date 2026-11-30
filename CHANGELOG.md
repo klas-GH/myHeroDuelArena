@@ -3,6 +3,24 @@
 Newest first. Versions 1.12.3 – 1.12.9 are summarised from the commit log; the
 older notes are kept as they were written.
 
+## v1.14.0 — the 16-team cup
+
+- **A commander screen between duels.** After a best-of-three series, return to
+  the entry screen and choose the Princess or Prince before starting again.
+- **A 16-team single-elimination tournament.** The Azure Legion plays through
+  the Round of 16, quarterfinals, semifinals and final. The other eleven
+  best-of-three bracket duels are simulated with the same AI and battle rules.
+  Tournament entrants share the current mirrored seven-unit roster; their
+  names distinguish bracket slots, not different stat profiles.
+- **The champion's cup.** Winning all four duels displays a trophy award; a
+  tied series is decided by total damage, then remaining health, then a seeded
+  draw-break.
+- **Combat balance review.** No HP, damage, attack or defense values changed.
+  The 100-seed Normal check gave the Crimson AI 40–49% wins on three maps but
+  84% on Forest March; the older v1.8 snapshot already showed an 80% Forest
+  March rate, so no speculative stat nerf was made.
+- Tests: 1284 rule assertions and 165 DOM assertions.
+
 ## v1.13.1 — a stronger champion, dice, a commander, and phones
 
 - **The stats.** The champion's armour is 30% (it was 18%), the highest of all (the

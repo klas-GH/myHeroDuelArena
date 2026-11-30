@@ -1,5 +1,5 @@
 /* ==========================================================================
-   myHeroDuelArena v1.13.1 — FIGHT IT, OR WATCH THE AI FIGHT IT
+   myHeroDuelArena v1.14.0 — FIGHT IT, OR WATCH THE AI FIGHT IT
    ==========================================================================
 
    SECTION GUIDE
@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.13.1";
+const APP_VERSION = "v1.14.0";
 
 const TEAM_BLUE = "blue";
 const TEAM_RED = "red";
@@ -259,6 +259,7 @@ function getActiveMapId() {
 /* Switching a map is only allowed between battles, so a running battle can
  * never find the ground changing under its feet. */
 function setActiveMap(id) {
+  if (battleActive || tournament.active) return false;
   const map = getMapById(id);
   if (!map) return false;
   activeMapId = map.id;
@@ -513,6 +514,18 @@ const SPECTATOR_TIMING = {
 const DUEL_MATCH_LIMIT = 3;
 const DUEL_WINS_NEEDED = 2;
 
+const TOURNAMENT_ROUNDS = ["Round of 16", "Quarterfinals", "Semifinals", "Final"];
+const TOURNAMENT_TEAM_NAMES = [
+  "Azure Legion", "Ashen Crown", "Bronze Falcons", "Cobalt Guard",
+  "Dawn Sentinels", "Ember Court", "Frost Wolves", "Golden Pike",
+  "Ironwood Pact", "Jade Cavaliers", "Kingsguard", "Lunar Owls",
+  "Mountain Keep", "Night Ravens", "Opal Order", "Silver Standard"
+];
+const TOURNAMENT_OPENING_SEEDS = [
+  [1, 16], [8, 9], [5, 12], [4, 13],
+  [6, 11], [3, 14], [7, 10], [2, 15]
+];
+
 /* How long a show waits between two matches, so the result of the match
  * that was just fought can be read before the next one begins. */
 const DUEL_ADVANCE_DELAY = 4200;
@@ -652,7 +665,7 @@ function getDifficultyId() {
 }
 
 function setDifficulty(id) {
-  if (battleActive) return false;
+  if (battleActive || tournament.active) return false;
   if (!Object.prototype.hasOwnProperty.call(DIFFICULTY_PROFILES, id)) return false;
   currentDifficultyId = id;
   return true;
@@ -666,7 +679,7 @@ function updateDifficultyLabel() {
 
 /* Cycle the AI difficulty: Easy → Normal → Hard → Easy. */
 function cycleDifficulty() {
-  if (battleActive) return false;
+  if (battleActive || tournament.active) return false;
   const ids = DIFFICULTY_IDS;
   const index = ids.indexOf(currentDifficultyId);
   const next = ids[(index + 1) % ids.length];
@@ -690,7 +703,7 @@ function getTurnModeId() {
 }
 
 function setTurnModeId(id) {
-  if (battleActive) return false;
+  if (battleActive || tournament.active) return false;
   if (!TURN_MODE_IDS.includes(id)) return false;
   currentTurnModeId = id;
   return true;
@@ -704,7 +717,7 @@ function updateTurnLabel() {
 
 /* Cycle the turn mode: Party → Troop → Party. */
 function cycleTurnMode() {
-  if (battleActive) return false;
+  if (battleActive || tournament.active) return false;
   const index = TURN_MODE_IDS.indexOf(currentTurnModeId);
   const next = TURN_MODE_IDS[(index + 1) % TURN_MODE_IDS.length];
   if (!setTurnModeId(next)) return false;
@@ -848,6 +861,11 @@ function getCombatOptions() {
 
 const $status = document.getElementById("status");
 const $modeButton = document.getElementById("mode-button");
+const $tournamentButton = document.getElementById("tournament-button");
+const $tournamentNotice = document.getElementById("tournament-notice");
+const $tournamentNoticeTitle = document.getElementById("tournament-notice-title");
+const $tournamentNoticeDetail = document.getElementById("tournament-notice-detail");
+const $introChoose = document.getElementById("intro-choose");
 const $selectionInfo = document.getElementById("selection-info");
 const $selectedName = document.getElementById("selected-name");
 const $selectedStats = document.getElementById("selected-stats");
@@ -975,6 +993,26 @@ const duel = {
   lastOutcome: null,
   finished: false,
   result: null
+};
+
+/* One player path through a 16-team bracket. The other matches are played
+ * by the same AI and battle rules as the live duel. */
+const tournament = {
+  active: false,
+  roundIndex: -1,
+  rounds: [],
+  currentMatch: null,
+  playerTeam: null,
+  simulationQueue: [],
+  simulationIndex: 0,
+  simulating: false,
+  simulationTimer: null,
+  aiMatchesSimulated: 0,
+  champion: null,
+  eliminatedBy: null,
+  lastTieBreakReason: null,
+  status: "idle",
+  statusDetail: ""
 };
 
 /* The instant driver steers a show itself, so the series is advanced by the
@@ -1670,9 +1708,57 @@ function hideIntro() {
   if (intro && intro.classList) intro.classList.add("hidden");
 }
 
+function updateTournamentUI() {
+  const noticeVisible = tournament.active || !!tournament.champion || !!tournament.eliminatedBy;
+  if ($tournamentNotice && $tournamentNotice.classList) {
+    $tournamentNotice.classList.toggle("hidden", !noticeVisible);
+    $tournamentNotice.classList.toggle("champion", !!tournament.champion);
+  }
+
+  if (tournament.active) {
+    if ($tournamentNoticeTitle) {
+      $tournamentNoticeTitle.textContent = tournament.simulating
+        ? `${TOURNAMENT_ROUNDS[tournament.roundIndex]} — BRACKET SIMULATION`
+        : `${TOURNAMENT_ROUNDS[tournament.roundIndex]} — DUEL ${tournament.roundIndex + 1} OF 4`;
+    }
+    if ($tournamentNoticeDetail) $tournamentNoticeDetail.textContent = tournament.statusDetail;
+    if ($status && !battleActive) $status.textContent = tournament.statusDetail;
+  } else if (tournament.champion) {
+    if ($tournamentNoticeTitle) $tournamentNoticeTitle.textContent = "TOURNAMENT CHAMPION — CUP AWARDED";
+    if ($tournamentNoticeDetail) {
+      $tournamentNoticeDetail.textContent = `${tournament.champion.name} has won all four rounds. The champion's cup is yours!`;
+    }
+    if ($status && !battleActive) $status.textContent = "THE AZURE LEGION LIFTS THE CUP";
+  } else if (tournament.eliminatedBy) {
+    if ($tournamentNoticeTitle) $tournamentNoticeTitle.textContent = "ELIMINATED FROM THE TOURNAMENT";
+    if ($tournamentNoticeDetail) {
+      $tournamentNoticeDetail.textContent = `${tournament.eliminatedBy.name} advances. Begin a new cup or return to a quick duel.`;
+    }
+    if ($status && !battleActive) $status.textContent = "THE TOURNAMENT RUN HAS ENDED";
+  } else {
+    if ($tournamentNoticeTitle) $tournamentNoticeTitle.textContent = "";
+    if ($tournamentNoticeDetail) $tournamentNoticeDetail.textContent = "";
+  }
+
+  if ($introChoose) {
+    $introChoose.textContent = tournament.active
+      ? "Choose your commander for the next round"
+      : "Choose your commander";
+  }
+
+  if ($tournamentButton) {
+    $tournamentButton.textContent = tournament.active
+      ? (tournament.simulating ? "SIMULATING..." : "CUP IN PROGRESS")
+      : tournament.champion || tournament.eliminatedBy ? "NEW 16-TEAM CUP" : "16-TEAM CUP";
+    $tournamentButton.disabled = battleActive || tournament.active;
+  }
+  if ($endTurnButton && !battleActive) $endTurnButton.disabled = tournament.simulating;
+}
+
 function showIntro() {
   const intro = document.getElementById ? document.getElementById("intro") : null;
   if (!intro || !intro.classList) return;
+  updateTournamentUI();
   intro.classList.remove("hidden");
   if (intro.querySelectorAll) {
     for (const card of intro.querySelectorAll(".intro-card")) {
@@ -4642,7 +4728,16 @@ function endBattle(victory, outcome, ending) {
   if (duel.active && !duel.finished) {
     recordDuelMatch(outcome === "victory" ? "victory" : outcome === "defeat" ? "defeat" : "draw");
     if (duel.finished) {
+      if (tournament.active && battleMode !== "spectator" && duel.result === "draw") {
+        const decision = tournamentWinnerFromDuel(getDuelState());
+        duel.result = decision.team === TEAM_BLUE ? "victory" : "defeat";
+        tournament.lastTieBreakReason = decision.reason;
+      }
       finishDuel();
+      if (battleMode !== "spectator") {
+        if (tournament.active) finishTournamentDuel();
+        else showIntro();
+      }
     } else {
       announceNextDuelMatch();
     }
@@ -4836,6 +4931,9 @@ function recordDuelMatch(outcome) {
     winner,
     rounds: battleLedger.rounds,
     damage: battleLedger.damage.blue,
+    damageTaken: battleLedger.damage.red,
+    blueHpRemaining: battleLedger.survivors.blue.hp,
+    redHpRemaining: battleLedger.survivors.red.hp,
     kills: battleLedger.defeated,
     losses: battleLedger.lost
   });
@@ -4893,6 +4991,225 @@ function finishDuel() {
   renderBattleReport(outcome);
   updateActionButtons();
   updateBattleStatus();
+}
+
+function getTournamentState() {
+  const currentRound = tournament.rounds[tournament.roundIndex] || [];
+  return {
+    active: tournament.active,
+    roundIndex: tournament.roundIndex,
+    round: tournament.roundIndex >= 0 ? TOURNAMENT_ROUNDS[tournament.roundIndex] : null,
+    roundNumber: tournament.roundIndex >= 0 ? tournament.roundIndex + 1 : 0,
+    totalRounds: TOURNAMENT_ROUNDS.length,
+    playerTeam: tournament.playerTeam ? tournament.playerTeam.name : null,
+    opponent: tournament.currentMatch && tournament.currentMatch.right
+      ? tournament.currentMatch.right.name : null,
+    simulating: tournament.simulating,
+    simulatedThisRound: tournament.simulationIndex,
+    simulationsThisRound: tournament.simulationQueue.length,
+    aiMatchesSimulated: tournament.aiMatchesSimulated,
+    currentRoundMatches: currentRound.length,
+    champion: tournament.champion ? tournament.champion.name : null,
+    eliminatedBy: tournament.eliminatedBy ? tournament.eliminatedBy.name : null,
+    status: tournament.status,
+    statusDetail: tournament.statusDetail
+  };
+}
+
+function createTournamentRound(roundIndex) {
+  const matches = [];
+  if (roundIndex === 0) {
+    const teams = TOURNAMENT_TEAM_NAMES.map((name, index) => ({
+      id: `seed-${index + 1}`,
+      seed: index + 1,
+      name
+    }));
+    for (const [leftSeed, rightSeed] of TOURNAMENT_OPENING_SEEDS) {
+      matches.push({ left: teams[leftSeed - 1], right: teams[rightSeed - 1], winner: null });
+    }
+    tournament.playerTeam = teams[0];
+  } else {
+    const previousRound = tournament.rounds[roundIndex - 1];
+    for (let i = 0; i < previousRound.length; i += 2) {
+      matches.push({
+        left: previousRound[i].winner,
+        right: previousRound[i + 1].winner,
+        winner: null
+      });
+    }
+  }
+
+  tournament.roundIndex = roundIndex;
+  tournament.rounds[roundIndex] = matches;
+  tournament.currentMatch = matches[0];
+  tournament.simulationQueue = matches.slice(1);
+  tournament.simulationIndex = 0;
+  tournament.simulating = tournament.simulationQueue.length > 0;
+  tournament.status = tournament.simulating ? "simulating" : "ready";
+  tournament.statusDetail = tournament.simulating
+    ? `Simulating other bracket duels: 0 of ${tournament.simulationQueue.length} complete.`
+    : `${tournament.currentMatch.left.name} faces ${tournament.currentMatch.right.name}. Win two of three clashes to advance. Other bracket duels use the same armies and AI.`;
+
+  updateTournamentUI();
+  updateActionButtons();
+  if (tournament.simulating) scheduleTournamentSimulation();
+}
+
+function startTournament() {
+  if (battleActive || tournament.active || (duel.active && !duel.finished)) return false;
+  if (tournament.simulationTimer !== null) {
+    clearTimeout(tournament.simulationTimer);
+    tournament.simulationTimer = null;
+  }
+  tournament.active = true;
+  tournament.roundIndex = -1;
+  tournament.rounds = [];
+  tournament.currentMatch = null;
+  tournament.playerTeam = null;
+  tournament.simulationQueue = [];
+  tournament.simulationIndex = 0;
+  tournament.simulating = false;
+  tournament.aiMatchesSimulated = 0;
+  tournament.champion = null;
+  tournament.eliminatedBy = null;
+  tournament.lastTieBreakReason = null;
+  tournament.status = "starting";
+  tournament.statusDetail = "Preparing the 16-team bracket.";
+  setBattleMode("player");
+  createTournamentRound(0);
+  showIntro();
+  return true;
+}
+
+function scheduleTournamentSimulation() {
+  if (!tournament.active || !tournament.simulating || tournament.simulationTimer !== null) return;
+  tournament.simulationTimer = setTimeout(() => {
+    tournament.simulationTimer = null;
+    runTournamentSimulationStep(true);
+  }, 20);
+}
+
+function tournamentWinnerFromDuel(duelState) {
+  if (duelState.result === "victory") return { team: TEAM_BLUE, reason: null };
+  if (duelState.result === "defeat") return { team: TEAM_RED, reason: null };
+
+  const blueDamage = duelState.matches.reduce((total, match) => total + (match.damage || 0), 0);
+  const redDamage = duelState.matches.reduce((total, match) => total + (match.damageTaken || 0), 0);
+  if (blueDamage !== redDamage) {
+    return { team: blueDamage > redDamage ? TEAM_BLUE : TEAM_RED, reason: "total damage" };
+  }
+
+  const blueHealth = duelState.matches.reduce((total, match) => total + (match.blueHpRemaining || 0), 0);
+  const redHealth = duelState.matches.reduce((total, match) => total + (match.redHpRemaining || 0), 0);
+  if (blueHealth !== redHealth) {
+    return { team: blueHealth > redHealth ? TEAM_BLUE : TEAM_RED, reason: "remaining health" };
+  }
+  return { team: nextRandom() < 0.5 ? TEAM_BLUE : TEAM_RED, reason: "seeded draw-break" };
+}
+
+function runTournamentSimulationStep(scheduleNext) {
+  if (!tournament.active || !tournament.simulating) return false;
+  if (tournament.simulationIndex >= tournament.simulationQueue.length) {
+    tournament.simulating = false;
+    tournament.status = "ready";
+    tournament.statusDetail =
+      `${tournament.currentMatch.left.name} faces ${tournament.currentMatch.right.name}. Win two of three clashes to advance. Other bracket duels use the same armies and AI.`;
+    updateTournamentUI();
+    updateActionButtons();
+    return true;
+  }
+
+  const match = tournament.simulationQueue[tournament.simulationIndex];
+  const seed = (getSeed() + tournament.aiMatchesSimulated + 1) >>> 0;
+  setSeed(seed);
+  startSpectatorBattle({ opener: TEAM_BLUE });
+  runSpectatorBattleInstant();
+  const decision = tournamentWinnerFromDuel(getDuelState());
+  match.winner = decision.team === TEAM_BLUE ? match.left : match.right;
+  tournament.aiMatchesSimulated += 1;
+  tournament.simulationIndex += 1;
+  resetBattle();
+
+  if (tournament.simulationIndex >= tournament.simulationQueue.length) {
+    tournament.simulating = false;
+    tournament.status = "ready";
+    tournament.statusDetail =
+      `${tournament.currentMatch.left.name} faces ${tournament.currentMatch.right.name}. Win two of three clashes to advance. Other bracket duels use the same armies and AI.`;
+    updateTournamentUI();
+    updateActionButtons();
+  } else {
+    tournament.statusDetail =
+      `Simulating other bracket duels: ${tournament.simulationIndex} of ${tournament.simulationQueue.length} complete.`;
+    updateTournamentUI();
+    updateActionButtons();
+    if (scheduleNext) scheduleTournamentSimulation();
+  }
+  return true;
+}
+
+function runTournamentSimulationsInstant() {
+  if (!tournament.active || !tournament.simulating) return false;
+  if (tournament.simulationTimer !== null) {
+    clearTimeout(tournament.simulationTimer);
+    tournament.simulationTimer = null;
+  }
+  while (tournament.simulating) runTournamentSimulationStep(false);
+  return true;
+}
+
+function startTournamentMatch() {
+  if (!tournament.active || tournament.simulating || battleActive || !tournament.currentMatch) return false;
+  tournament.lastTieBreakReason = null;
+  setBattleMode("player");
+  startDuel({ mode: "player" });
+  return true;
+}
+
+function finishTournamentDuel() {
+  if (!tournament.active || !duel.finished || !tournament.currentMatch) return false;
+  const stage = TOURNAMENT_ROUNDS[tournament.roundIndex];
+  const decision = tournament.lastTieBreakReason
+    ? {
+      team: duel.result === "victory" ? TEAM_BLUE : TEAM_RED,
+      reason: tournament.lastTieBreakReason
+    }
+    : tournamentWinnerFromDuel(getDuelState());
+  const winner = decision.team === TEAM_BLUE
+    ? tournament.currentMatch.left
+    : tournament.currentMatch.right;
+  tournament.currentMatch.winner = winner;
+  const playerAdvanced = winner.id === tournament.playerTeam.id;
+
+  if (!playerAdvanced) {
+    tournament.active = false;
+    tournament.eliminatedBy = winner;
+    tournament.status = "eliminated";
+    tournament.statusDetail = `${winner.name} advances from the ${stage.toLowerCase()}.`;
+    $battleResult.textContent = `${stage.toUpperCase()} — ${winner.name} ADVANCES`;
+    $battleResult.className = "battle-result defeat";
+  } else if (tournament.roundIndex === TOURNAMENT_ROUNDS.length - 1) {
+    tournament.active = false;
+    tournament.champion = winner;
+    tournament.status = "champion";
+    tournament.statusDetail = `${winner.name} has won all four rounds. The champion's cup is yours!`;
+    $battleResult.textContent = "TOURNAMENT CHAMPION — THE CUP IS YOURS!";
+    $battleResult.className = "battle-result victory";
+  } else {
+    tournament.status = "advanced";
+    tournament.statusDetail = `You won the ${stage.toLowerCase()} and advance.`;
+    $battleResult.textContent = `${stage.toUpperCase()} WON — AZURE ADVANCES`;
+    $battleResult.className = "battle-result victory";
+    if (decision.reason) $battleResult.textContent += ` — ${decision.reason.toUpperCase()} TIEBREAK`;
+    createTournamentRound(tournament.roundIndex + 1);
+  }
+
+  if (decision.reason) {
+    logEvent(`A tied duel was decided by ${decision.reason}.`, "system");
+  }
+  tournament.lastTieBreakReason = null;
+  updateTournamentUI();
+  showIntro();
+  return true;
 }
 
 /* The match is over but the duel is not: the next match is announced. */
@@ -4979,7 +5296,15 @@ function resetField(options) {
  * battle runs. */
 function updateActionButtons() {
   if (!$modeButton) return;
-  $modeButton.disabled = battleActive;
+  $modeButton.disabled = battleActive || tournament.active;
+  if ($tournamentButton) {
+    $tournamentButton.textContent = tournament.active
+      ? (tournament.simulating ? "SIMULATING..." : "CUP IN PROGRESS")
+      : tournament.champion || tournament.eliminatedBy ? "NEW 16-TEAM CUP" : "16-TEAM CUP";
+    $tournamentButton.disabled = battleActive || tournament.active;
+  }
+  if ($difficultyCycle) $difficultyCycle.disabled = battleActive || tournament.active;
+  if ($turnCycle) $turnCycle.disabled = battleActive || tournament.active;
   applyTimeScale();
   updateSpeedButton();
   /* The stylesheet uses this on a phone: during a battle the footer keeps only what is needed. */
@@ -4991,7 +5316,7 @@ function updateActionButtons() {
 /* Toggles the battle mode between Hum vs AI and AI vs AI. Only works when
  * no battle is running. */
 function toggleBattleMode() {
-  if (battleActive) return false;
+  if (battleActive || tournament.active) return false;
   const next = battleMode === "spectator" ? "player" : "spectator";
   setBattleMode(next);
   updateActionButtons();
@@ -5001,7 +5326,7 @@ function toggleBattleMode() {
 /* 21. UI HELPERS */
 
 function selectDifficulty(id) {
-  if (battleActive || (duel.active && !duel.finished)) return false;
+  if (battleActive || tournament.active || (duel.active && !duel.finished)) return false;
   if (!setDifficulty(id)) return false;
   const profile = DIFFICULTY_PROFILES[id];
   updateDifficultyLabel();
@@ -5010,7 +5335,7 @@ function selectDifficulty(id) {
 }
 
 function selectMap(id) {
-  if (battleActive || (duel.active && !duel.finished)) return false;
+  if (battleActive || tournament.active || (duel.active && !duel.finished)) return false;
   if (!setActiveMap(id)) return false;
   renderTerrain();
   fxMood();
@@ -5181,7 +5506,7 @@ function updateBattleStatus() {
 function updateEndTurnButton() {
   if (!battleActive) {
     $endTurnButton.textContent = "START";
-    $endTurnButton.disabled = false;
+    $endTurnButton.disabled = tournament.simulating;
     return;
   }
 
@@ -5794,6 +6119,58 @@ function animateChargeTo(attacker, cell, onDone) {
     attacker.team === TEAM_BLUE ? "player" : "ai");
 }
 
+function runSpectatorBattleInstant() {
+  const previousTimers = instantTimers;
+  const previousAuto = spectatorAutoAdvance;
+  const previousDuelAuto = duelAutoAdvance;
+  cancelPendingTimers();
+  instantTimers = true;
+  spectatorAutoAdvance = false;
+  duelAutoAdvance = false;
+  try {
+    let guard = 0;
+    const limit = BATTLE_ROUND_LIMIT * 40 * DUEL_MATCH_LIMIT;
+    while (guard++ < limit) {
+      if (!battleActive || gameState === STATE_ENDED) {
+        if (duel.active && !duel.finished) {
+          startNextDuelMatch();
+          continue;
+        }
+        break;
+      }
+      const team = spectatorTurnTeam;
+      if (!team) break;
+      runSpectatorTurn(team);
+      if (gameState === STATE_ENDED) {
+        if (duel.active && !duel.finished) {
+          startNextDuelMatch();
+          continue;
+        }
+        break;
+      }
+      const leader = roundLeader();
+      const trailer = leader === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
+      if (team === trailer) {
+        if (closeRound()) {
+          if (duel.active && !duel.finished) {
+            startNextDuelMatch();
+            continue;
+          }
+          break;
+        }
+        spectatorTurnTeam = roundLeader();
+      } else {
+        spectatorTurnTeam = trailer;
+      }
+    }
+  } finally {
+    instantTimers = previousTimers;
+    spectatorAutoAdvance = previousAuto;
+    duelAutoAdvance = previousDuelAuto;
+  }
+  return { ended: gameState === STATE_ENDED, rounds: roundNumber, duel: getDuelState() };
+}
+
 /* 25. INITIALISATION */
 
 function initGame() {
@@ -5819,6 +6196,14 @@ function initGame() {
   $modeButton.addEventListener("click", () => {
     toggleBattleMode();
   });
+
+  if ($tournamentButton) {
+    $tournamentButton.addEventListener("click", () => {
+      if (battleActive || tournament.active) return;
+      setSeed((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
+      startTournament();
+    });
+  }
 
   $endTurnButton.addEventListener("click", () => {
     onStartEndButtonClick();
@@ -5924,12 +6309,17 @@ function onActionIconClick(action) {
  * under way — it ends the player's turn. */
 function onStartEndButtonClick() {
   if (!battleActive) {
+    if (tournament.simulating) return;
     /* A real game rolls real dice: the seed comes from the clock. (Tests and
      * simulations never press this button, so they stay exactly repeatable.) */
     setSeed((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
     if (duel.active && !duel.finished && gameState === STATE_ENDED) {
       /* The duel is still open: the next match of the series. */
       startNextDuelMatch();
+      return;
+    }
+    if (tournament.active) {
+      startTournamentMatch();
       return;
     }
     if (battleMode === "spectator") {
@@ -6005,6 +6395,8 @@ if (typeof window !== "undefined") {
     getProgression: () => Object.assign({}, progression, { unlocked: progression.unlocked.slice() }),
     isStorageAvailable: () => storageAvailable,
     getAwardedRewards: () => new Set(awardedRewards),
+    getTournamentState,
+    resolveTournamentDuelWinner: tournamentWinnerFromDuel,
 
     /* maps */
     getMapRegistry,
@@ -6198,6 +6590,9 @@ if (typeof window !== "undefined") {
     getDuelState,
     startDuel,
     startNextDuelMatch,
+    startTournament,
+    startTournamentMatch,
+    runTournamentSimulationsInstant,
     duelOpenerForMatch,
     getMatchOpener: () => matchOpener,
     getDuelScoreText: duelScoreText,
@@ -6237,64 +6632,7 @@ if (typeof window !== "undefined") {
       }
     },
 
-    /* Plays a whole show in one step, without the animation delays: every
-     * match of the duel, one after the other. The suites use it to watch a
-     * full AI against AI duel. */
-    runSpectatorBattleInstant: () => {
-      const previousTimers = instantTimers;
-      const previousAuto = spectatorAutoAdvance;
-      const previousDuelAuto = duelAutoAdvance;
-      /* The show takes over: the animation timers of the opening turn are
-       * dropped, so the driver below is the only thing steering it. */
-      cancelPendingTimers();
-      instantTimers = true;
-      spectatorAutoAdvance = false;
-      duelAutoAdvance = false;
-      try {
-        let guard = 0;
-        const limit = BATTLE_ROUND_LIMIT * 40 * DUEL_MATCH_LIMIT;
-        while (guard++ < limit) {
-          if (!battleActive || gameState === STATE_ENDED) {
-            /* A match is over. The series either goes on or it does not. */
-            if (duel.active && !duel.finished) {
-              startNextDuelMatch();
-              continue;
-            }
-            break;
-          }
-          const team = spectatorTurnTeam;
-          if (!team) break;
-          runSpectatorTurn(team);
-          if (gameState === STATE_ENDED) {
-            if (duel.active && !duel.finished) {
-              startNextDuelMatch();
-              continue;
-            }
-            break;
-          }
-          const leader = roundLeader();
-          const trailer = leader === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
-          if (team === trailer) {
-            /* The legion that answered is done: the round is over. */
-            if (closeRound()) {
-              if (duel.active && !duel.finished) {
-                startNextDuelMatch();
-                continue;
-              }
-              break;
-            }
-            spectatorTurnTeam = roundLeader();
-          } else {
-            spectatorTurnTeam = trailer;
-          }
-        }
-      } finally {
-        instantTimers = previousTimers;
-        spectatorAutoAdvance = previousAuto;
-        duelAutoAdvance = previousDuelAuto;
-      }
-      return { ended: gameState === STATE_ENDED, rounds: roundNumber, duel: getDuelState() };
-    },
+    runSpectatorBattleInstant,
 
     /* Resolves one team's turn with the tactical AI in one step. The
      * balance harness uses it so the reference opponent is fought by the

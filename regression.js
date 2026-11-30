@@ -3176,6 +3176,111 @@ section("86. The duel is paid once");
   assert(api.getMatchOpener() === TEAM_RED, "the crimson legion opens the second match");
 }
 
+section("86b. A completed duel returns to commander selection");
+
+{
+  const { api, doc } = newGame();
+  api.hideIntro();
+  api.startDuel({ mode: "player" });
+
+  for (const unit of api.getTeamUnits(TEAM_RED)) {
+    api.applyDamage(unit.id, 999, { countDamage: true, team: TEAM_BLUE });
+  }
+  api.checkBattleEnd();
+  assert(api.getDuelState().finished === false, "one clash does not return to commander selection");
+  assert(doc.getElementById("intro").classList.contains("hidden"), "the commander screen stays closed while the duel continues");
+
+  api.startNextDuelMatch();
+  for (const unit of api.getTeamUnits(TEAM_RED)) {
+    api.applyDamage(unit.id, 999, { countDamage: true, team: TEAM_BLUE });
+  }
+  api.checkBattleEnd();
+  assert(api.getDuelState().result === "victory", "winning two clashes ends the duel");
+  assert(!doc.getElementById("intro").classList.contains("hidden"),
+    "the commander screen returns after the duel is complete");
+}
+
+section("86c. The 16-team tournament advances and awards its cup");
+
+{
+  const { api, doc } = newGame();
+  const damageTiebreak = api.resolveTournamentDuelWinner({
+    result: "draw",
+    matches: [{ damage: 30, damageTaken: 20, blueHpRemaining: 10, redHpRemaining: 90 }]
+  });
+  assert(damageTiebreak.team === TEAM_BLUE && damageTiebreak.reason === "total damage",
+    "a tied tournament duel first compares damage dealt");
+  const healthTiebreak = api.resolveTournamentDuelWinner({
+    result: "draw",
+    matches: [{ damage: 20, damageTaken: 20, blueHpRemaining: 10, redHpRemaining: 30 }]
+  });
+  assert(healthTiebreak.team === TEAM_RED && healthTiebreak.reason === "remaining health",
+    "equal damage is decided by remaining health");
+  api.setSeed(22);
+  const firstDrawBreak = api.resolveTournamentDuelWinner({
+    result: "draw",
+    matches: [{ damage: 20, damageTaken: 20, blueHpRemaining: 20, redHpRemaining: 20 }]
+  });
+  api.setSeed(22);
+  const repeatedDrawBreak = api.resolveTournamentDuelWinner({
+    result: "draw",
+    matches: [{ damage: 20, damageTaken: 20, blueHpRemaining: 20, redHpRemaining: 20 }]
+  });
+  assert(firstDrawBreak.reason === "seeded draw-break" && firstDrawBreak.team === repeatedDrawBreak.team,
+    "a perfectly even draw has a seeded, repeatable decider");
+
+  api.setSeed(415);
+  assert(api.startTournament() === true, "a 16-team tournament can be started");
+  let state = api.getTournamentState();
+  assert(state.round === "Round of 16" && state.currentRoundMatches === 8,
+    "the opening bracket has eight Round of 16 matches");
+  assert(state.simulating === true && state.simulationsThisRound === 7,
+    "the seven non-player Round of 16 matches are simulated");
+  assert(api.setDifficulty("hard") === false, "difficulty cannot change during a tournament");
+  assert(api.selectMap("broken_pass") === false, "the battlefield cannot change during a tournament");
+
+  assert(api.runTournamentSimulationsInstant() === true, "the AI bracket simulations complete");
+  state = api.getTournamentState();
+  assert(state.simulating === false && state.aiMatchesSimulated === 7,
+    "the first opponent is ready after seven AI duels");
+  assert(state.opponent === "Silver Standard", `the top seed faces seed 16 (${state.opponent})`);
+
+  const expectedRounds = ["Round of 16", "Quarterfinals", "Semifinals", "Final"];
+  for (let round = 0; round < expectedRounds.length; round++) {
+    state = api.getTournamentState();
+    assert(state.round === expectedRounds[round], `the player reaches ${expectedRounds[round]}`);
+    assert(api.startTournamentMatch() === true, `the ${expectedRounds[round]} duel starts`);
+    for (let clash = 0; clash < 2; clash++) {
+      for (const unit of api.getTeamUnits(TEAM_RED)) {
+        api.applyDamage(unit.id, 999, { countDamage: true, team: TEAM_BLUE });
+      }
+      api.checkBattleEnd();
+      if (clash === 0) api.startNextDuelMatch();
+    }
+
+    assert(!doc.getElementById("intro").classList.contains("hidden"),
+      `commander selection returns after the ${expectedRounds[round].toLowerCase()}`);
+    if (round < expectedRounds.length - 1) {
+      api.chooseCommander(round % 2 === 0 ? "prince" : "princess");
+      state = api.getTournamentState();
+      if (state.simulating) {
+        assert(api.runTournamentSimulationsInstant() === true,
+          `other ${expectedRounds[round + 1].toLowerCase()} matches are simulated`);
+      } else {
+        assert(state.round === "Final", "the final has no off-path matches to simulate");
+      }
+    }
+  }
+
+  state = api.getTournamentState();
+  assert(state.active === false && state.champion === "Azure Legion",
+    "the winning team is crowned after the final");
+  assert(state.aiMatchesSimulated === 11, "all eleven non-player bracket duels were simulated");
+  assert(api.getProgression().battles === 4, "only the four player duels count toward progression");
+  assert(doc.getElementById("tournament-notice").classList.contains("champion"),
+    "the final screen displays the champion's cup award");
+}
+
 /* ========================================================================
  * 87+  THOROUGH CHECK (v1.12.8 rules)
  * One action, charge, troop mode, riposte, deployment boundary.

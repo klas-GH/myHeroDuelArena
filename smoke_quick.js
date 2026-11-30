@@ -169,11 +169,17 @@ if (loaded.error === null) {
   console.log("\n4. Runtime — battle flow");
 
   const modeButton = doc.getElementById("mode-button");
+  const tournamentButton = doc.getElementById("tournament-button");
   const turnBanner = doc.getElementById("turn-banner");
   const endTurnButton = doc.getElementById("end-turn-button");
   const combatLog = doc.getElementById("combat-log");
 
   assert(modeButton.textContent === "Hum vs AI", "the mode button starts as Hum vs AI");
+  assert(tournamentButton.textContent === "16-TEAM CUP" && tournamentButton.disabled === false,
+    "the 16-team tournament entry is available between battles");
+  assert(api.getTournamentState().active === false, "no tournament is running at startup");
+  assert(doc.getElementById("tournament-notice").classList.contains("hidden"),
+    "the tournament award notice is hidden before a tournament");
   assert(endTurnButton.textContent === "START", "the end turn button starts as START");
 
   endTurnButton.dispatch("click");
@@ -296,7 +302,7 @@ const requiredClasses = [
   "map-tagline", "map-preview", "map-preview-cell", "battle-report", "report-head",
   "report-outcome", "report-map", "report-difficulty", "report-grid", "report-cell",
   "report-label", "report-value", "report-breakdown", "report-level",
-  "spectating", "draw", "ai-turn-blue-active"
+  "spectating", "draw", "ai-turn-blue-active", "tournament-notice", "tournament-cup"
 ];
 
 const missingClasses = requiredClasses.filter(c => !css.includes(`.${c}`));
@@ -305,6 +311,7 @@ assert(missingClasses.length === 0, `all required CSS classes exist${missingClas
 /* Every control button must be styled, by id or by class. */
 const buttonRules = [
   { id: "mode-button", cls: null },
+  { id: "tournament-button", cls: null },
   { id: "end-turn-button", cls: "end-turn-button" }
 ];
 const unstyledButtons = buttonRules.filter(b =>

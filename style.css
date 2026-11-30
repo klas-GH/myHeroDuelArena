@@ -1351,6 +1351,25 @@ body {
   cursor: default;
 }
 
+#tournament-button {
+  border: 2px solid #d6b653;
+  border-radius: 6px;
+  background: linear-gradient(#79602e, #3e321c);
+  color: #ffe9a4;
+  padding: 6px 9px;
+  font-family: Georgia, serif;
+  font-size: 9px;
+  font-weight: bold;
+  letter-spacing: 0.7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#tournament-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* 8.3a END TURN BUTTON
  *
  * Before a battle it reads START and begins the fight. Once the battle is
@@ -2991,7 +3010,8 @@ body {
 
   .turn-cycle-button,
   .difficulty-cycle-button,
-  #mode-button {
+  #mode-button,
+  #tournament-button {
     min-height: 36px;
     padding: 7px 6px;
     font-size: 9px;
@@ -3007,7 +3027,8 @@ body {
 
   body.battle-on .turn-group,
   body.battle-on .difficulty-group,
-  body.battle-on #mode-button {
+  body.battle-on #mode-button,
+  body.battle-on #tournament-button {
     display: none;
   }
 }
@@ -3232,6 +3253,51 @@ body {
   color: #9fa18d;
 }
 
+.tournament-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-width: 640px;
+  margin: 18px auto 0;
+  padding: 12px 16px;
+  color: #f5e2a0;
+  background: linear-gradient(110deg, rgba(33, 43, 38, 0.94), rgba(54, 41, 22, 0.94));
+  border: 2px solid #c9a54c;
+  border-radius: 9px;
+  box-shadow: 0 0 24px rgba(238, 195, 83, 0.22), inset 0 0 16px rgba(0, 0, 0, 0.35);
+  text-align: left;
+}
+
+.tournament-notice.hidden { display: none; }
+.tournament-notice.champion { border-color: #ffe27a; box-shadow: 0 0 32px rgba(255, 215, 83, 0.52); }
+
+.tournament-cup {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  color: #f1cf68;
+  filter: drop-shadow(0 0 8px rgba(255, 211, 92, 0.55));
+}
+
+.tournament-notice-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tournament-notice-copy strong {
+  font-size: clamp(12px, 2vw, 17px);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.tournament-notice-copy span {
+  color: #d3d0bb;
+  font-size: clamp(10px, 1.5vw, 12px);
+  line-height: 1.45;
+}
+
 @media (max-width: 640px) {
   .commander { width: 9.4%; top: 1.6%; }
   .commander-name { display: none; }
@@ -3240,6 +3306,8 @@ body {
   .intro-choose { margin-top: 14px; }
   .intro-cards { gap: 12px; }
   .intro-line { display: none; }
+  .tournament-notice { margin-top: 12px; padding: 9px 11px; }
+  .tournament-cup { flex-basis: 38px; width: 38px; height: 38px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
