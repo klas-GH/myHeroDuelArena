@@ -3,6 +3,15 @@
 Newest first. Versions 1.12.3 – 1.12.9 are summarised from the commit log; the
 older notes are kept as they were written.
 
+## v1.14.2 — clearer tournament results and compact footer
+
+- Added a compact live list of AI winners to the tournament screen; simulated
+  battles remain hidden and their results still advance the bracket.
+- Kept the completed AI battlefield concealed until the player's next duel.
+- Collapsed the tablet-width footer into one compact row with selected-unit
+  stats and core actions.
+- Tests: 1292 rule assertions and 166 DOM assertions.
+
 ## v1.14.1 — commander portraits and quiet bracket simulations
 
 - Replaced the commander-choice portraits with original, scalable vector

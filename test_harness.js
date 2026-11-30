@@ -236,6 +236,7 @@ function buildDocument(ids, elements) {
 
   return {
     registry,
+    body: new StubElement("body"),
     getElementById(id) {
       // Missing elements resolve to null so the test can detect a mismatch.
       return registry.has(id) ? registry.get(id) : null;

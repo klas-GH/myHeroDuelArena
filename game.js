@@ -1,5 +1,5 @@
 /* ==========================================================================
-   myHeroDuelArena v1.14.1 — FIGHT IT, OR WATCH THE AI FIGHT IT
+   myHeroDuelArena v1.14.2 — FIGHT IT, OR WATCH THE AI FIGHT IT
    ==========================================================================
 
    SECTION GUIDE
@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.14.1";
+const APP_VERSION = "v1.14.2";
 
 const TEAM_BLUE = "blue";
 const TEAM_RED = "red";
@@ -865,6 +865,7 @@ const $tournamentButton = document.getElementById("tournament-button");
 const $tournamentNotice = document.getElementById("tournament-notice");
 const $tournamentNoticeTitle = document.getElementById("tournament-notice-title");
 const $tournamentNoticeDetail = document.getElementById("tournament-notice-detail");
+const $tournamentResults = document.getElementById("tournament-results");
 const $introChoose = document.getElementById("intro-choose");
 const $selectionInfo = document.getElementById("selection-info");
 const $selectedName = document.getElementById("selected-name");
@@ -1708,14 +1709,30 @@ function hideIntro() {
   if (intro && intro.classList) intro.classList.add("hidden");
 }
 
+function updateTournamentBattlefieldVisibility() {
+  if (!document.body || !document.body.classList) return;
+  const hideBattlefield = tournament.active && (
+    tournament.simulating || (!battleActive && (!duel.active || duel.finished))
+  );
+  document.body.classList.toggle("tournament-hide-battlefield", hideBattlefield);
+}
+
 function updateTournamentUI() {
   const noticeVisible = tournament.active || !!tournament.champion || !!tournament.eliminatedBy;
-  if (document.body && document.body.classList) {
-    document.body.classList.toggle("tournament-simulating", tournament.active && tournament.simulating);
-  }
+  const currentRound = tournament.rounds[tournament.roundIndex] || [];
+  const aiWinners = currentRound.slice(1)
+    .filter(match => match.winner)
+    .map(match => match.winner.name);
+  updateTournamentBattlefieldVisibility();
   if ($tournamentNotice && $tournamentNotice.classList) {
     $tournamentNotice.classList.toggle("hidden", !noticeVisible);
     $tournamentNotice.classList.toggle("champion", !!tournament.champion);
+  }
+  if ($tournamentResults) {
+    $tournamentResults.textContent = aiWinners.length
+      ? `AI ADVANCING · ${aiWinners.join(" · ")}`
+      : "";
+    $tournamentResults.classList.toggle("hidden", aiWinners.length === 0);
   }
 
   if (tournament.active) {
@@ -3456,6 +3473,7 @@ function startBattle(options) {
   matchOpener = opts.opener || (duel.active ? duel.opener : TEAM_BLUE);
 
   battleActive = true;
+  updateTournamentBattlefieldVisibility();
   currentTurn = mode === "spectator" ? TEAM_BLUE : "player";
   gameState = mode === "spectator" ? STATE_ENEMY_TURN : STATE_PLAYER_SELECTING;
   roundNumber = 1;

@@ -2934,11 +2934,16 @@ body {
  * On a phone the footer is a single row with only what is needed: the actions of
  * the selected fighter (defence stand, blade, bow, abilities) and the buttons
  * START / END TURN, the turn mode, the difficulty and the mode. The turn text,
- * the selected fighter's figures, the combat log and the level strip are left
- * out; the field and the hover cards say all that. During a battle the turn mode,
- * the difficulty and the mode cannot be changed, so they step aside.
+ * a short selected-unit readout. The log, progression and extra context are
+ * left to the field and hover cards. During battle the locked mode controls
+ * step aside.
  * ======================================================================== */
-@media (max-width: 640px), (max-height: 480px) and (pointer: coarse) {
+@media (max-width: 900px), (max-height: 480px) and (pointer: coarse) {
+  .bottom-panel {
+    gap: 2px;
+    padding: 4px 8px;
+  }
+
   .hud-bar {
     display: flex;
     flex-flow: row nowrap;
@@ -2953,7 +2958,6 @@ body {
   .hud-turn,
   .hud-log,
   .hud-progression,
-  .sel-main,
   .action-hints,
   .brace-button,
   .turn-label,
@@ -2962,7 +2966,7 @@ body {
   }
 
   .hud-selection {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-width: 0;
     padding: 0;
     border: 0;
@@ -2972,7 +2976,41 @@ body {
     display: flex;
     flex-flow: row nowrap;
     align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+  }
+
+  .selection-info .sel-main {
+    display: flex !important;
+    flex-direction: row;
+    align-items: center;
     gap: 5px;
+    width: auto;
+    min-width: 0;
+  }
+
+  .sel-head {
+    flex-direction: row;
+    align-items: center;
+    flex: 0 0 auto;
+  }
+
+  .sel-label {
+    display: none;
+  }
+
+  .sel-name {
+    font-size: 10px;
+  }
+
+  .sel-stats {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .health-bar-wrap {
+    width: 48px;
   }
 
   .action-icons {
@@ -2991,13 +3029,14 @@ body {
   }
 
   .hud-actions {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     display: flex;
     flex-flow: row nowrap;
     justify-content: flex-end;
     align-items: center;
     gap: 4px;
     min-width: 0;
+    width: auto;
     padding: 0;
     border: 0;
   }
@@ -3250,7 +3289,7 @@ body {
   pointer-events: none;
 }
 
-body.tournament-simulating #battlefield { visibility: hidden; }
+body.tournament-hide-battlefield #battlefield { visibility: hidden; }
 
 .intro-name {
   font-size: clamp(13px, 2vw, 19px);
@@ -3316,6 +3355,17 @@ body.tournament-simulating #battlefield { visibility: hidden; }
   font-size: clamp(10px, 1.5vw, 12px);
   line-height: 1.45;
 }
+
+.tournament-results {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(233, 198, 108, 0.3);
+  color: #f0d48d;
+  font-size: clamp(9px, 1.35vw, 11px);
+  line-height: 1.5;
+}
+
+.tournament-results.hidden { display: none; }
 
 @media (max-width: 640px) {
   .commander { width: 9.4%; top: 1.6%; }

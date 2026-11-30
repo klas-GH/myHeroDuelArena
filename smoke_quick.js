@@ -180,6 +180,8 @@ if (loaded.error === null) {
   assert(api.getTournamentState().active === false, "no tournament is running at startup");
   assert(doc.getElementById("tournament-notice").classList.contains("hidden"),
     "the tournament award notice is hidden before a tournament");
+  assert(doc.getElementById("tournament-results").classList.contains("hidden"),
+    "AI bracket results are hidden before a tournament");
   assert(endTurnButton.textContent === "START", "the end turn button starts as START");
 
   endTurnButton.dispatch("click");
@@ -303,7 +305,7 @@ const requiredClasses = [
   "report-outcome", "report-map", "report-difficulty", "report-grid", "report-cell",
   "report-label", "report-value", "report-breakdown", "report-level",
   "spectating", "draw", "ai-turn-blue-active", "tournament-notice", "tournament-cup",
-  "tournament-simulating"
+  "tournament-hide-battlefield", "tournament-results"
 ];
 
 const missingClasses = requiredClasses.filter(c => !css.includes(`.${c}`));

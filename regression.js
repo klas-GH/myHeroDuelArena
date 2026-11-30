@@ -3248,12 +3248,18 @@ section("86c. The 16-team tournament advances and awards its cup");
   assert(api.getDuelState().active === false,
     "AI results are finalized without leaving a match active");
   assert(state.opponent === "Silver Standard", `the top seed faces seed 16 (${state.opponent})`);
+  assert(doc.getElementById("tournament-results").textContent.startsWith("AI ADVANCING"),
+    "completed AI winners appear as bracket results");
+  assert(doc.body.classList.contains("tournament-hide-battlefield"),
+    "completed AI battles stay hidden while the player chooses a commander");
 
   const expectedRounds = ["Round of 16", "Quarterfinals", "Semifinals", "Final"];
   for (let round = 0; round < expectedRounds.length; round++) {
     state = api.getTournamentState();
     assert(state.round === expectedRounds[round], `the player reaches ${expectedRounds[round]}`);
     assert(api.startTournamentMatch() === true, `the ${expectedRounds[round]} duel starts`);
+    assert(!doc.body.classList.contains("tournament-hide-battlefield"),
+      `the battlefield is shown during the ${expectedRounds[round].toLowerCase()} duel`);
     for (let clash = 0; clash < 2; clash++) {
       for (const unit of api.getTeamUnits(TEAM_RED)) {
         api.applyDamage(unit.id, 999, { countDamage: true, team: TEAM_BLUE });

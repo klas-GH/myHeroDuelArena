@@ -34,6 +34,7 @@ Round of 16, quarterfinals, semifinals and final. Win your best-of-three duel in
 each round to advance and earn the champion's cup. The other eleven bracket
 duels are finalized in the background by the same AI and battle rules; their
 individual battles are not shown. Their winners feed the bracket automatically.
+As they advance, the AI winners are listed on the tournament screen.
 All sixteen entrants use the current mirrored seven-unit armies; their names
 distinguish bracket slots, not different stat profiles.
 
@@ -244,8 +245,8 @@ node balance.js         # seeded balance measurement, JSON out
 `regression.js` and `smoke_quick.js` load the shipped `game.js` into a
 sandboxed DOM stub instead of re-implementing the rules, so a test cannot pass
 while the game disagrees. Every suite prints `=== Results: N passed, M failed ===`
-and exits non-zero on failure. Current counts: 1286 rule assertions and
-165 DOM assertions.
+and exits non-zero on failure. Current counts: 1292 rule assertions and
+166 DOM assertions.
 
 ## Deploying
 
