@@ -121,6 +121,16 @@ body {
     linear-gradient(to bottom, #3a7fce 0%, #a8d4df 70%, #527d38 100%);
 }
 
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 82% 24%, rgba(255, 247, 205, 0.18), rgba(255, 247, 205, 0) 20%),
+    linear-gradient(to bottom, rgba(192, 225, 249, 0.08), transparent 42%, rgba(55, 84, 48, 0.14));
+}
+
 /* Two extra clouds drift slowly across the painted sky. */
 .cloud {
   position: absolute;
@@ -253,7 +263,7 @@ body {
   background-repeat: no-repeat;
   background-size: contain;
   background-position: left bottom;
-  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 6px 7px rgba(0, 0, 0, 0.5)) contrast(1.04);
 }
 
 .bay-far {
@@ -303,8 +313,17 @@ body {
   width: 100%;
   background:
     linear-gradient(to bottom, #527d38 0, rgba(82, 125, 56, 0) 46px),
+    radial-gradient(ellipse at 50% 0, rgba(255, 235, 174, 0.17), transparent 58%),
     linear-gradient(to bottom, rgba(255, 246, 190, 0.10), rgba(6, 20, 10, 0.50)),
     url("assets/scene/grass.jpg") 0 0 / 360px repeat;
+}
+
+.grass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 48%, rgba(4, 14, 8, 0.12));
 }
 
 /* The duel is fought in the middle of the field. */
@@ -3239,6 +3258,7 @@ body {
   position: absolute;
   inset: 0;
   background:
+    radial-gradient(ellipse at 50% 7%, rgba(255, 213, 137, 0.16), rgba(255, 213, 137, 0) 36%),
     radial-gradient(ellipse at 50% 43%, rgba(13, 20, 29, 0.04) 0%, rgba(5, 11, 18, 0.42) 54%, rgba(3, 8, 13, 0.86) 100%),
     linear-gradient(180deg, rgba(10, 19, 30, 0.12), rgba(7, 13, 18, 0.4)),
     url("assets/scene/backdrop.jpg") center bottom / cover no-repeat,
