@@ -249,7 +249,7 @@ node balance.js         # seeded balance measurement, JSON out
 sandboxed DOM stub instead of re-implementing the rules, so a test cannot pass
 while the game disagrees. The regression, smoke and render suites print `=== Results: N passed, M failed ===`
 and exit non-zero on failure. The current checked counts are 1295 rule
-assertions, 173 DOM assertions and 141 render assertions; the Node Worker/rules
+assertions, 177 DOM assertions and 141 render assertions; the Node Worker/rules
 suite contains 13 tests.
 
 ## Deploying

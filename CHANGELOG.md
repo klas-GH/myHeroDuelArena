@@ -3,6 +3,14 @@
 Newest first. Versions 1.12.3 – 1.12.9 are summarised from the commit log; the
 older notes are kept as they were written.
 
+## Unreleased — flow audit
+
+- Made the entry-screen tournament path randomize its bracket seed just like
+  the footer tournament button.
+- Synchronized the browser title and visible version with the game version.
+- Tests: 1295 rule assertions, 177 DOM assertions, 141 render assertions and
+  13 Worker/rules tests.
+
 ## v1.14.9 — progression and deployment cleanup
 
 - Retired Rally Allies and filter its old unlock from saved profiles.

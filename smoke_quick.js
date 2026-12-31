@@ -71,6 +71,12 @@ assert(idUsages.size > 0, `game.js references ${idUsages.size} element ids`);
 const missing = [...idUsages].filter(id => !htmlIds.includes(id));
 assert(missing.length === 0, `all referenced ids exist in index.html${missing.length ? " (missing: " + missing.join(", ") + ")" : ""}`);
 
+const appVersion = gameSrc.match(/const APP_VERSION = "([^"]+)"/);
+assert(!!appVersion &&
+  html.includes(`<title>myHeroDuelArena ${appVersion[1]}</title>`) &&
+  html.includes(`<div class="version">${appVersion[1]}`),
+"the browser title and entry screen show the current app version");
+
 const srcs = parseScriptSrcs(html);
 assert(srcs.includes("game.js"), "index.html loads game.js");
 /* The shared rules load before the game so browser play and online adjudication use the same core. */
@@ -654,6 +660,23 @@ console.log("\n17. Runtime — the number of a blow");
   api.applyDamage(victim.id, 9999, { countDamage: true, team: "blue" });
   const killPop = victimElement.querySelector(".damage-pop-kill");
   assert(killPop !== null, "a blow that fells a unit says so");
+}
+
+/* --- TEST 18: the entry tournament starts with a fresh seed --- */
+
+console.log("\n18. Runtime — entry tournament seed");
+
+{
+  api.resetBattle();
+  api.setSeed(api.DEFAULT_SEED);
+  doc.getElementById("mode-select-tournament").dispatch("click");
+
+  assert(api.getSeed() !== api.DEFAULT_SEED,
+    "starting a tournament from the entry screen randomizes the bracket seed");
+  assert(api.getTournamentState().active === true,
+    "the entry tournament choice starts the local cup");
+  assert(api.runTournamentSimulationsInstant() === true,
+    "the entry tournament completes its background simulations");
 }
 
 console.log(`\n=== Results: ${passed} passed, ${failed} failed ===`);

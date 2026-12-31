@@ -818,6 +818,10 @@ function setSeed(seed) {
   return true;
 }
 
+function randomizeLiveSeed() {
+  setSeed((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
+}
+
 function getSeed() {
   return randomSeed;
 }
@@ -2086,6 +2090,7 @@ function initIntro() {
       if (battleActive || tournament.active || (duel.active && !duel.finished)) return;
       if (id === "mode-select-tournament") {
         setBattleMode("player");
+        randomizeLiveSeed();
         startTournament();
         updateActionButtons();
         updateIntroModeChoices();
@@ -6453,7 +6458,7 @@ function initGame() {
   if ($tournamentButton) {
     $tournamentButton.addEventListener("click", () => {
       if (battleActive || tournament.active) return;
-      setSeed((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
+      randomizeLiveSeed();
       startTournament();
     });
   }
@@ -6571,7 +6576,7 @@ function onStartEndButtonClick() {
     if (tournament.simulating) return;
     /* A real game rolls real dice: the seed comes from the clock. (Tests and
      * simulations never press this button, so they stay exactly repeatable.) */
-    setSeed((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
+    randomizeLiveSeed();
     if (duel.active && !duel.finished && gameState === STATE_ENDED) {
       /* The duel is still open: the next match of the series. */
       startNextDuelMatch();

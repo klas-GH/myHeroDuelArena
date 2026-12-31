@@ -4467,7 +4467,10 @@ section("114. A fighter turns to face whoever strikes it, and no phone vibration
   const fsV = require("fs");
   const code = fsV.readFileSync(__dirname + "/game.js", "utf8") + fsV.readFileSync(__dirname + "/feel.js", "utf8");
   assert(!/navigator\s*\.\s*vibrate|\.vibrate\s*\(/.test(code), "nothing in the game vibrates the phone");
-  assert(/function onStartEndButtonClick\(\)[\s\S]{0,400}setSeed\(\(Date\.now\(\)/.test(code), "a real game takes its dice from the clock when START is pressed");
+  const liveSeedHelper = /function randomizeLiveSeed\(\)\s*\{\s*setSeed\(\(Date\.now\(\)[\s\S]{0,120}function getSeed/.test(code);
+  const liveStartUsesSeed = /function onStartEndButtonClick\(\)[\s\S]{0,600}randomizeLiveSeed\(\)/.test(code);
+  assert(liveSeedHelper && liveStartUsesSeed,
+    "live game starts randomize their seed from the clock");
 }
 
 section("115. AI vs AI runs at x2, and the interface for phones (v1.13.1)");
