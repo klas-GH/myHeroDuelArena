@@ -1,0 +1,177 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import onlineWorker, { TournamentRegistry } from "./worker.mjs";
+
+class MemoryStorage {
+  constructor() {
+    this.values = new Map();
+    this.alarmAt = null;
+  }
+
+  async get(key) {
+    return structuredClone(this.values.get(key));
+  }
+
+  async put(key, value) {
+    this.values.set(key, structuredClone(value));
+  }
+
+  async setAlarm(timestamp) {
+    this.alarmAt = timestamp;
+  }
+
+  async deleteAlarm() {
+    this.alarmAt = null;
+  }
+
+  async transaction(callback) {
+    const snapshot = new Map([...this.values].map(([key, value]) => [key, structuredClone(value)]));
+    const transaction = {
+      get: async key => structuredClone(snapshot.get(key)),
+      put: async (key, value) => snapshot.set(key, structuredClone(value))
+    };
+    const result = await callback(transaction);
+    this.values = snapshot;
+    return result;
+  }
+}
+
+function createRegistry() {
+  const storage = new MemoryStorage();
+  return { storage, registry: new TournamentRegistry({ storage }) };
+}
+
+function request(path, method = "GET", body) {
+  return new Request(`https://service.test${path}`, {
+    method,
+    headers: body === undefined ? {} : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+}
+
+function token(number) {
+  return number.toString(16).padStart(64, "0");
+}
+
+async function join(registry, number, name = `Player ${number}`) {
+  const response = await registry.fetch(request("/api/tournament/join", "POST", {
+    name,
+    joinToken: token(number)
+  }));
+  return { response, body: await response.json() };
+}
+
+test("the first join creates global tournament ID 1 and exposes no bearer tokens", async () => {
+  const { registry, storage } = createRegistry();
+  const { response, body } = await join(registry, 1, "  Azure   Captain ");
+
+  assert.equal(response.status, 200);
+  assert.equal(body.tournament.id, 1);
+  assert.equal(body.tournament.status, "waiting");
+  assert.equal(body.tournament.humanCount, 1);
+  assert.equal(body.tournament.players[0].name, "Azure Captain");
+  assert.equal(JSON.stringify(body).includes(token(1)), false);
+  assert.ok(storage.alarmAt > Date.now());
+});
+
+test("a full lobby closes registration and seeds four opening matches", async () => {
+  const { registry, storage } = createRegistry();
+  for (let player = 1; player <= 8; player++) {
+    const { response, body } = await join(registry, player);
+    assert.equal(response.status, 200);
+    if (player === 8) {
+      assert.equal(body.tournament.status, "ready");
+      assert.equal(body.tournament.humanCount, 8);
+      assert.equal(body.tournament.cpuCount, 0);
+      assert.equal(body.tournament.openingMatches.length, 4);
+    }
+  }
+  assert.equal(storage.alarmAt, null);
+
+  const { response, body } = await join(registry, 9);
+  assert.equal(response.status, 409);
+  assert.equal(body.error, "The current tournament lobby is closed.");
+});
+
+test("the same token rejoins its existing seat after registration closes", async () => {
+  const { registry } = createRegistry();
+  const original = await join(registry, 1);
+  for (let player = 2; player <= 8; player++) await join(registry, player);
+
+  const rejoin = await join(registry, 1, "A Different Name");
+  assert.equal(rejoin.response.status, 200);
+  assert.equal(rejoin.body.rejoined, true);
+  assert.equal(rejoin.body.playerId, original.body.playerId);
+  assert.equal(rejoin.body.tournament.players[0].name, "Player 1");
+});
+
+test("the 10-minute alarm fills unclaimed seats with CPU entrants", async () => {
+  const { registry, storage } = createRegistry();
+  await join(registry, 1);
+  const tournament = await storage.get("current-tournament");
+  tournament.lobbyClosesAt = Date.now() - 1;
+  await storage.put("current-tournament", tournament);
+
+  await registry.alarm();
+  const response = await registry.fetch(request("/api/tournament"));
+  const body = await response.json();
+
+  assert.equal(body.tournament.status, "ready");
+  assert.equal(body.tournament.humanCount, 1);
+  assert.equal(body.tournament.cpuCount, 7);
+  assert.equal(body.tournament.players.length, 8);
+  assert.equal(body.tournament.openingMatches.length, 4);
+});
+
+test("malformed requests and invalid player names are rejected", async () => {
+  const { registry } = createRegistry();
+  const badJson = await registry.fetch(new Request("https://service.test/api/tournament/join", {
+    method: "POST",
+    body: "{"
+  }));
+  assert.equal(badJson.status, 400);
+
+  for (const name of ["A", "A".repeat(21), "<script>alert(1)</script>"]) {
+    const { response } = await join(registry, 1, name);
+    assert.equal(response.status, 400);
+  }
+});
+
+test("only one shared lobby exists at a time", async () => {
+  const { registry } = createRegistry();
+  await join(registry, 1);
+  const current = await registry.fetch(request("/api/tournament"));
+  const body = await current.json();
+
+  assert.equal(body.tournament.id, 1);
+  assert.equal(body.tournament.players.length, 1);
+  assert.equal(body.tournament.status, "waiting");
+});
+
+test("the public Worker applies exact-origin CORS allowlisting", async () => {
+  const { registry } = createRegistry();
+  const env = {
+    ALLOWED_ORIGINS: "https://klas-gh.github.io,http://localhost:8080",
+    TOURNAMENTS: {
+      idFromName: name => name,
+      get: () => registry
+    }
+  };
+  const allowed = await onlineWorker.fetch(new Request("https://service.test/api/tournament", {
+    headers: { origin: "https://klas-gh.github.io" }
+  }), env);
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), "https://klas-gh.github.io");
+
+  const rejected = await onlineWorker.fetch(new Request("https://service.test/api/tournament", {
+    headers: { origin: "https://attacker.example" }
+  }), env);
+  assert.equal(rejected.status, 403);
+
+  const preflight = await onlineWorker.fetch(new Request("https://service.test/api/tournament/join", {
+    method: "OPTIONS",
+    headers: { origin: "https://klas-gh.github.io" }
+  }), env);
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-methods"), "GET, POST, OPTIONS");
+});
