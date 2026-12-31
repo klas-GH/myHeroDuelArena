@@ -73,8 +73,8 @@ assert(missing.length === 0, `all referenced ids exist in index.html${missing.le
 
 const srcs = parseScriptSrcs(html);
 assert(srcs.includes("game.js"), "index.html loads game.js");
-/* v1.13.0: two scripts, both ours: feel.js (sound and effects, optional) and game.js. */
-assert(srcs.length === 2 && srcs[0] === "feel.js" && srcs[1] === "game.js", "index.html loads feel.js and then game.js, nothing else (no external deps)");
+/* The shared rules load before the game so browser play and online adjudication use the same core. */
+assert(srcs.length === 3 && srcs[0] === "feel.js" && srcs[1] === "shared/rules.js" && srcs[2] === "game.js", "index.html loads local effects, shared rules, then game.js");
 
 const external = srcs.filter(s => /^https?:|^\\/i.test(s));
 assert(external.length === 0, "no external script URLs");

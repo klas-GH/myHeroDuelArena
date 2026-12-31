@@ -21,6 +21,7 @@ const vm = require("vm");
 const ROOT = __dirname;
 const INDEX = path.join(ROOT, "index.html");
 const GAME = path.join(ROOT, "game.js");
+const SHARED_RULES = path.join(ROOT, "shared", "rules.js");
 
 /* --- MINIMAL DOM STUB --- */
 
@@ -342,6 +343,7 @@ function loadGame(options) {
 
   let error = null;
   try {
+    vm.runInContext(fs.readFileSync(SHARED_RULES, "utf8"), sandbox, { filename: "shared/rules.js" });
     vm.runInContext(source, sandbox, { filename: "game.js" });
   } catch (err) {
     error = err;

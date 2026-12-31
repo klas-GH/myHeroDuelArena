@@ -47,6 +47,8 @@
 
 const APP_NAME = "myHeroDuelArena";
 const APP_VERSION = "v1.14.4";
+const DUEL_RULES = globalThis.MyHeroDuelRules;
+if (!DUEL_RULES) throw new Error("Shared duel rules must load before game.js.");
 
 const TEAM_BLUE = "blue";
 const TEAM_RED = "red";
@@ -2115,58 +2117,16 @@ function canStepDiagonally(fromCol, fromRow, dc, dr, unitId) {
 }
 
 function getReachableCells(unit) {
-  const budget = unit.move;
-  const startKey = `${unit.col},${unit.row}`;
-  const best = new Map([[startKey, 0]]);
-  const queue = [{ col: unit.col, row: unit.row, cost: 0 }];
-
-  while (queue.length > 0) {
-    /* Small grid: a linear scan for the cheapest open cell is plenty. */
-    let bestIndex = 0;
-    for (let i = 1; i < queue.length; i++) {
-      if (queue[i].cost < queue[bestIndex].cost) bestIndex = i;
-    }
-    const current = queue.splice(bestIndex, 1)[0];
-    const currentKey = `${current.col},${current.row}`;
-    if (current.cost > best.get(currentKey)) continue;
-
-    for (const [dc, dr] of MOVE_DIRECTIONS) {
-      const nc = current.col + dc;
-      const nr = current.row + dr;
-      if (!isInBounds(nc, nr)) continue;
-      if (!canStandAt(unit, nc, nr)) continue;
-      const terrain = getTerrainAt(nc, nr);
-      if (!terrain.passable) continue;
-      if (dc !== 0 && dr !== 0 && !canStepDiagonally(current.col, current.row, dc, dr, unit.id)) continue;
-
-      const cost = current.cost + terrain.cost;
-      if (cost > budget) continue;
-
-      const key = `${nc},${nr}`;
-      if (cost < (best.has(key) ? best.get(key) : Infinity)) {
-        best.set(key, cost);
-        queue.push({ col: nc, row: nr, cost });
-      }
-    }
-  }
-
-  const cells = [];
-  for (const [key, cost] of best) {
-    if (key === startKey) continue;
-    const parts = key.split(",");
-    cells.push({ col: Number(parts[0]), row: Number(parts[1]), cost });
-  }
-  /* Stable order keeps the AI and the UI deterministic. */
-  cells.sort((a, b) => (a.col - b.col) || (a.row - b.row));
-  return cells;
+  const map = getActiveMap();
+  return DUEL_RULES.reachableCells(unit, [...units.values()], map.terrain,
+    TERRAIN_LEGEND, TERRAIN_TYPES);
 }
 
 function canMoveTo(unit, col, row) {
   if (!unit || unit.hasMoved || unit.hasAttacked) return false;
-  if (!isInBounds(col, row)) return false;
-  if (!canStandAt(unit, col, row)) return false;
-  if (!isTerrainPassable(col, row)) return false;
-  return getReachableCells(unit).some(c => c.col === col && c.row === row);
+  const map = getActiveMap();
+  return DUEL_RULES.canMoveTo(unit, col, row, [...units.values()], map.terrain,
+    TERRAIN_LEGEND, TERRAIN_TYPES);
 }
 
 function moveUnit(unit, col, row) {
@@ -2510,18 +2470,10 @@ function getValidTargets(unit, from) {
 }
 
 function canAttack(attacker, target) {
-  if (!attacker || !target) return false;
-  if (!attacker.alive || attacker.defeated) return false;
-  if (!target.alive || target.defeated) return false;
-  /* A fighter that is not on the field is not a target. */
-  if (!units.has(target.id)) return false;
-  if (attacker.team === target.team) return false;
-  if (attacker.hasAttacked) return false;
-  /* One action only (v1.12.9): a march spends the activation — no blow after. */
-  if (attacker.hasMoved) return false;
-  if (hasReach(attacker, attacker, target)) return true;
-  if (canChargeMelee(attacker, target)) return true;
-  return false;
+  if (!attacker || !target || !units.has(target.id)) return false;
+  const map = getActiveMap();
+  return DUEL_RULES.canAttack(attacker, target, [...units.values()], map.terrain,
+    TERRAIN_LEGEND, TERRAIN_TYPES);
 }
 
 /* Counts an action that was really carried out. The report and the balance
@@ -2568,39 +2520,20 @@ function rollDamage(attacker, defender, options) {
  */
 function calculateDamage(attacker, defender, options) {
   const opts = options || {};
-  const attackerPos = opts.attackerPos || attacker;
-  const defenderPos = opts.defenderPos || defender;
-
-  const profile = profileForTeam(attacker.team);
-  const atkBonus = getUnitAtkBonus(attacker) + (opts.extraDamage || 0) + profile.aimAssist;
-  const defBonus = getUnitDefBonus(defender) + getTerrainDefBonus(defenderPos);
-  /* High ground helps a shot, never a blow: the aim belongs to the weapon
-   * that is loosed at a distance. */
-  const strike = getStrikeKind(attacker, attackerPos, defenderPos);
-  const aimBonus = (opts.useTerrainAim === false || strike !== "ranged")
-    ? 0
-    : getTerrainAimBonus(attackerPos);
-
-  let raw = attackValue(attacker, attackerPos, defenderPos) + atkBonus + aimBonus
-    - Math.floor((defender.def + defBonus) / 2);
-
-  /* In sudden death every blow counts for more, for both armies alike, so a
-   * fight that reached the round limit still ends in a decision. */
-  if (suddenDeathActive) {
-    raw = Math.round(raw * SUDDEN_DEATH_DAMAGE_MULTIPLIER);
-  }
-
-  /* Damage scatter is off unless the balance harness turns it on, so the
-   * ordinary game keeps its exact numbers. */
-  if (combatVariance > 0) {
-    raw = Math.round(raw * (1 + (nextRandom() * 2 - 1) * combatVariance));
-  }
-
-  /* The armour of the defender turns a share of the blow away. The share is
-   * the last word on the damage: what is left is what the fighter feels. */
-  raw = raw * (1 - getUnitArmour(defender));
-
-  return Math.max(1, Math.round(raw));
+  const map = getActiveMap();
+  return DUEL_RULES.calculateDamage(attacker, defender, {
+    ...opts,
+    units: [...units.values()],
+    map: map.terrain,
+    legend: TERRAIN_LEGEND,
+    terrainTypes: TERRAIN_TYPES,
+    aimAssist: profileForTeam(attacker.team).aimAssist,
+    suddenDeath: suddenDeathActive,
+    suddenDeathMultiplier: SUDDEN_DEATH_DAMAGE_MULTIPLIER,
+    variance: combatVariance,
+    random: nextRandom,
+    defenceStandArmour: DEFENCE_STAND_ARMOUR
+  });
 }
 
 /* The share of every blow that the armour of a fighter turns away. */

@@ -13,12 +13,17 @@ matches must not advance until the server can validate their moves and results.
 There is also no production Cloudflare account or deployment configured by
 these source files.
 
+The browser now uses `shared/rules.js` for movement reachability, attack
+legality, and base damage. That dependency-free module also runs in Node and is
+the shared rules core for the future server adjudicator; the Worker does not
+yet run matches or trust client-reported results.
+
 ## Local checks
 
 Requires Node.js 22 or newer. No packages are needed for the service tests.
 
 ```powershell
-node --test online/worker.test.mjs
+node --test online/worker.test.mjs online/rules.test.mjs
 ```
 
 ## Cloudflare deployment
