@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.14.7";
+const APP_VERSION = "v1.14.8";
 const DUEL_RULES = globalThis.MyHeroDuelRules;
 if (!DUEL_RULES) throw new Error("Shared duel rules must load before game.js.");
 
