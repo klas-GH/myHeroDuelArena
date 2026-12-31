@@ -3,6 +3,15 @@
 Newest first. Versions 1.12.3 – 1.12.9 are summarised from the commit log; the
 older notes are kept as they were written.
 
+## v1.15.0 — battlefield lighting polish
+
+- Added more atmospheric sky and field light, stronger terrain depth, and a
+  clearer battlefield title treatment.
+- Refined the top and bottom HUD surfaces, army nameplates, selection panel,
+  and button materials and focus feedback. Portrait artwork is unchanged.
+- Tests: 177 DOM assertions and 141 render assertions; gameplay rules and
+  Worker behavior are unchanged.
+
 ## Unreleased — flow audit
 
 - Made the entry-screen tournament path randomize its bracket seed just like

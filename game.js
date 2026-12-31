@@ -1,5 +1,5 @@
 /* ==========================================================================
-   myHeroDuelArena v1.14.9 — PROGRESSION AND DEPLOY CLEANUP
+   myHeroDuelArena v1.15.0 — BATTLEFIELD LIGHTING POLISH
    ==========================================================================
 
    SECTION GUIDE
@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.14.9";
+const APP_VERSION = "v1.15.0";
 const DUEL_RULES = globalThis.MyHeroDuelRules;
 if (!DUEL_RULES) throw new Error("Shared duel rules must load before game.js.");
 
