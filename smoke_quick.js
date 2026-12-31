@@ -174,7 +174,7 @@ if (loaded.error === null) {
   const endTurnButton = doc.getElementById("end-turn-button");
   const combatLog = doc.getElementById("combat-log");
 
-  assert(modeButton.textContent === "Hum vs AI", "the mode button starts as Hum vs AI");
+  assert(modeButton.textContent === "Hum vs CPU", "the mode button starts as Human vs CPU");
   assert(tournamentButton.textContent === "16-TEAM CUP" && tournamentButton.disabled === false,
     "the 16-team tournament entry is available between battles");
   assert(api.getTournamentState().active === false, "no tournament is running at startup");
@@ -551,12 +551,22 @@ console.log("\n15. Runtime — the mode button and spectator battles");
 {
   const modeButton = doc.getElementById("mode-button");
   const endTurnButton = doc.getElementById("end-turn-button");
+  const soloMode = doc.getElementById("mode-select-player");
+  const hotseatMode = doc.getElementById("mode-select-hotseat");
 
   assert(!!modeButton, "the mode button exists");
-  assert(modeButton.textContent === "Hum vs AI", "the mode button starts as Hum vs AI");
+  assert(modeButton.textContent === "Hum vs CPU", "the mode button starts as Human vs CPU");
+  assert(!!soloMode && !!hotseatMode, "the entry screen offers solo and local human modes");
+  hotseatMode.dispatch("click");
+  assert(modeButton.textContent === "Hum vs Hum", "the entry screen can choose local human-versus-human");
+  assert(hotseatMode.classList.contains("chosen"), "the selected game mode is highlighted");
+  soloMode.dispatch("click");
+  assert(modeButton.textContent === "Hum vs CPU", "the solo CPU mode can be restored");
   assert(modeButton.disabled === false, "the mode button is free between battles");
 
   api.resetBattle();
+  modeButton.dispatch("click");
+  assert(modeButton.textContent === "Hum vs Hum", "the mode cycle includes local human-versus-human");
   modeButton.dispatch("click");
   assert(modeButton.textContent === "AI vs AI", "toggling the mode switches to AI vs AI");
 
@@ -583,7 +593,7 @@ console.log("\n15. Runtime — the mode button and spectator battles");
   assert(api.getProgression().xp === xpBefore, "the show pays no experience to the profile");
 
   api.resetBattle();
-  assert(modeButton.textContent === "Hum vs AI", "a reset returns to Hum vs AI");
+  assert(modeButton.textContent === "Hum vs CPU", "a reset returns to Human vs CPU");
   assert(modeButton.disabled === false, "the mode button is free again");
   assert(endTurnButton.textContent === "START", "the end turn button returns to START");
   assert(!doc.getElementById("progression-strip").classList.contains("spectating"),

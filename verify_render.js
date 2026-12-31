@@ -1144,6 +1144,12 @@ async function main() {
       `the hit test reaches the spectator control (hit ${beforeShow.hitTag}, rect ${JSON.stringify(beforeShow.rect)}, viewport ${JSON.stringify(beforeShow.viewport)})`);
 
     await cdp.mouseClick(beforeShow.x, beforeShow.y);
+    const exhibitionButton = await cdp.evaluate(`(() => {
+      const button = document.getElementById('mode-button');
+      const r = button.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    await cdp.mouseClick(exhibitionButton.x, exhibitionButton.y);
     const showStart = await cdp.evaluate(`(() => {
       const button = document.getElementById('end-turn-button');
       button.scrollIntoView({ block: 'center', inline: 'center' });

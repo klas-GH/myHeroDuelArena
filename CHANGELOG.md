@@ -3,6 +3,15 @@
 Newest first. Versions 1.12.3 – 1.12.9 are summarised from the commit log; the
 older notes are kept as they were written.
 
+## v1.14.4 — solo and local human duels
+
+- Made Human vs CPU the default and added explicit mode selection on the entry
+  screen.
+- Added same-device Human vs Human best-of-three skirmishes with alternating
+  control of both armies; local matches do not award progression.
+- Kept AI exhibition mode available from the footer mode cycle.
+- Tests: 1307 rule assertions and 171 DOM assertions.
+
 ## v1.14.3 — responsive commander screen and compact footer
 
 - Put both commander cards side by side on phones so the entry screen fits

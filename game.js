@@ -1,5 +1,5 @@
 /* ==========================================================================
-   myHeroDuelArena v1.14.3 — FIGHT IT, OR WATCH THE AI FIGHT IT
+   myHeroDuelArena v1.14.4 — SOLO AND LOCAL HUMAN DUELS
    ==========================================================================
 
    SECTION GUIDE
@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.14.3";
+const APP_VERSION = "v1.14.4";
 
 const TEAM_BLUE = "blue";
 const TEAM_RED = "red";
@@ -732,13 +732,13 @@ function cycleTurnMode() {
  * acted once. */
 function maybeAutoEndTurnForTroopMode(actor) {
   if (getTurnModeId() !== "troop") return;
-  if (currentTurn !== "player") return;
+  if (!isHumanTurn()) return;
   /* The caller names the fighter that acted. The selection cannot be relied
    * on: a blow, a defence stand or an ability clears it before this runs
    * (before v1.12.13 that left the fighter marked as still ready, and the
    * round could never close). */
   const unit = actor || (selectedUnitId ? units.get(selectedUnitId) : null);
-  if (unit && unit.team === TEAM_BLUE) markTroopActed(unit);
+  if (unit && unit.team === humanTurnTeam()) markTroopActed(unit);
   endPlayerTurn();
 }
 
@@ -1780,11 +1780,19 @@ function showIntro() {
   if (!intro || !intro.classList) return;
   updateTournamentUI();
   intro.classList.remove("hidden");
+  updateIntroModeChoices();
   if (intro.querySelectorAll) {
     for (const card of intro.querySelectorAll(".intro-card")) {
       card.classList.toggle("chosen", commanderChosenBefore && card.getAttribute("data-commander") === commander);
     }
   }
+}
+
+function updateIntroModeChoices() {
+  const solo = document.getElementById ? document.getElementById("mode-select-player") : null;
+  const hotseat = document.getElementById ? document.getElementById("mode-select-hotseat") : null;
+  if (solo && solo.classList) solo.classList.toggle("chosen", battleMode === "player");
+  if (hotseat && hotseat.classList) hotseat.classList.toggle("chosen", battleMode === "hotseat");
 }
 
 function chooseCommander(kind) {
@@ -1805,6 +1813,17 @@ function initIntro() {
   for (const card of intro.querySelectorAll(".intro-card")) {
     card.addEventListener("click", () => chooseCommander(card.getAttribute("data-commander")));
     card.addEventListener("mouseenter", () => fxSfx("select"));
+  }
+  for (const id of ["mode-select-player", "mode-select-hotseat"]) {
+    const button = document.getElementById(id);
+    if (!button) continue;
+    button.addEventListener("click", () => {
+      if (battleActive || tournament.active || (duel.active && !duel.finished)) return;
+      setBattleMode(id === "mode-select-hotseat" ? "hotseat" : "player");
+      updateActionButtons();
+      updateIntroModeChoices();
+      fxSfx("select");
+    });
   }
   document.addEventListener("keydown", (e) => {
     if (intro.classList.contains("hidden")) return;
@@ -1851,9 +1870,9 @@ function clearSelection() {
   if ($actionIcons) $actionIcons.classList.add("hidden");
   pendingAttackKind = null;
   updateChampionPanel();
-  /* After deselect, show all blue move options again (party mode). */
-  if (battleActive && currentTurn === "player" && battleMode !== "spectator") {
-    showPreviewMoveIndicators();
+  /* After deselect, show the current human side's reachable cells. */
+  if (battleActive && isHumanTurn()) {
+    showPreviewMoveIndicators(humanTurnTeam());
   }
 }
 
@@ -1863,8 +1882,8 @@ let pendingAbilityId = null;
 
 function selectUnit(id) {
   const unit = units.get(id);
-  if (!unit || !unit.alive || unit.defeated) return;
-  if (getTurnModeId() === "troop" && unit.team === TEAM_BLUE && !unitCanActThisRound(unit)) {
+  if (!unit || !unit.alive || unit.defeated || !isHumanTurn() || unit.team !== humanTurnTeam()) return;
+  if (getTurnModeId() === "troop" && !unitCanActThisRound(unit)) {
     logEvent(`${unit.displayName} has already acted this round.`, "system");
     fxSfx("deny");
     return;
@@ -1894,7 +1913,7 @@ function selectUnit(id) {
   $selectedHealth.style.width = "100%";
 
   const hints = [];
-  if (unit.team === TEAM_BLUE && currentTurn === "player") {
+  if (isHumanTurn() && unit.team === humanTurnTeam()) {
     if (!unit.hasMoved && !unit.hasAttacked) hints.push("Can move");
     if (!unit.hasMoved && !unit.hasAttacked) hints.push("Can attack");
     const ready = getReadyAbilities(unit);
@@ -1908,7 +1927,7 @@ function selectUnit(id) {
 
   updateActionIcons(unit);
 
-  if (unit.team === TEAM_BLUE && currentTurn === "player") {
+  if (isHumanTurn() && unit.team === humanTurnTeam()) {
     showMoveIndicators(unit);
     showAttackIndicators(unit);
     renderAbilityActions(unit);
@@ -1921,7 +1940,7 @@ function selectUnit(id) {
 /* Show Shield / Sword / Bow icons for the selected blue fighter. */
 function updateActionIcons(unit) {
   if (!$actionIcons) return;
-  if (!unit || unit.team !== TEAM_BLUE || currentTurn !== "player") {
+  if (!unit || !isHumanTurn() || unit.team !== humanTurnTeam()) {
     $actionIcons.classList.add("hidden");
     return;
   }
@@ -3149,7 +3168,7 @@ function canUseAbility(unit, ability, targetId) {
   if (!unit.alive || unit.defeated) return false;
   if (unit.type !== "champion") return false;
   if (!battleActive || gameState === STATE_ENDED) return false;
-  if (currentTurn !== "player" || unit.team !== TEAM_BLUE) return false;
+  if (!isHumanTurn() || unit.team !== humanTurnTeam()) return false;
   if (actionLock) return false;
   if (!isAbilityUnlocked(ability.id)) return false;
   if (getAbilityUses(unit, ability.id) >= ability.usesPerBattle) return false;
@@ -3231,7 +3250,10 @@ function consumeAbilityAction(unit, ability) {
 
 /* Player entry point. */
 function usePlayerAbility(abilityId, targetId) {
-  const unit = getPlayerChampion();
+  const activeTeam = humanTurnTeam();
+  const unit = selectedUnitId
+    ? units.get(selectedUnitId)
+    : getTeamUnits(activeTeam).find(candidate => candidate.type === "champion");
   const ability = ABILITIES[abilityId];
   if (!unit || !ability) return false;
   if (!canUseAbility(unit, ability, targetId)) return false;
@@ -3374,7 +3396,7 @@ function awardExperience(amount, reason, eventKey) {
   /* A spectator battle is a show, not a fight the player took part in, so
    * it pays nothing. The gate sits here, in the one place every reward
    * passes through. */
-  if (battleMode === "spectator") return 0;
+  if (battleMode === "spectator" || battleMode === "hotseat") return 0;
   if (eventKey) {
     if (awardedRewards.has(eventKey)) return 0;
     awardedRewards.add(eventKey);
@@ -3457,7 +3479,7 @@ function applyChampionProgression(champion) {
  * rounds of that match and the other legion opens the even ones. */
 function startBattle(options) {
   const opts = options || {};
-  const mode = opts.mode === "spectator" ? "spectator" : "player";
+  const mode = opts.mode === "spectator" || opts.mode === "hotseat" ? opts.mode : "player";
 
   cancelPendingTimers();
   aiActionQueue = [];
@@ -3503,7 +3525,7 @@ function startBattle(options) {
   fxBattleBegins();
   /* The champion's permanent bonuses belong to the player. A spectator
    * battle is fought at base strength on both sides. */
-  if (mode !== "spectator") applyChampionProgression(getPlayerChampion());
+  if (mode === "player") applyChampionProgression(getPlayerChampion());
   refreshAllHealthBars();
   updateTurnBanner();
   updateBattleStatus();
@@ -3534,7 +3556,7 @@ function startBattle(options) {
 
 /* Switches the battle mode and puts the interface into the matching state. */
 function setBattleMode(mode) {
-  battleMode = mode === "spectator" ? "spectator" : "player";
+  battleMode = mode === "spectator" || mode === "hotseat" ? mode : "player";
   spectatorActive = battleMode === "spectator";
   spectatorAutoAdvance = true;
   if ($progressionStrip) {
@@ -3543,6 +3565,7 @@ function setBattleMode(mode) {
   if (document && document.body) {
     document.body.classList.toggle("spectating", spectatorActive);
   }
+  updateIntroModeChoices();
 }
 
 /* Starts a spectator battle: the AI fights the AI and the fight pays
@@ -3602,6 +3625,10 @@ function resetAbilityUses() {
 }
 
 function endPlayerTurn(manual) {
+  if (battleMode === "hotseat") {
+    endHotseatTurn(manual);
+    return;
+  }
   if (currentTurn !== "player") return;
   clearSelection();
 
@@ -3651,6 +3678,56 @@ function endPlayerTurn(manual) {
   $endTurnButton.disabled = true;
   logEvent("Crimson Legion prepares to advance...", "ai");
   runEnemyTurn();
+}
+
+function isHumanTurn() {
+  return currentTurn === "player" || (battleMode === "hotseat" && currentTurn === "enemy");
+}
+
+function humanTurnTeam() {
+  return currentTurn === "enemy" ? TEAM_RED : TEAM_BLUE;
+}
+
+function beginHumanTeamTurn(team) {
+  if (team === TEAM_RED) {
+    beginEnemyTurn("Crimson Legion's human commander, your turn.");
+  } else {
+    beginPlayerTurn();
+  }
+}
+
+function endHotseatTurn(manual) {
+  if (!isHumanTurn()) return;
+  const finishedTeam = humanTurnTeam();
+  clearSelection();
+
+  if (getTurnModeId() === "troop") {
+    if (manual) {
+      for (const unit of getTeamUnits(finishedTeam)) {
+        if (unitCanActThisRound(unit)) markTroopActed(unit);
+      }
+    }
+    if (allUnitsActedThisRound()) {
+      if (!closeRound()) startNextRound();
+      return;
+    }
+
+    const otherTeam = finishedTeam === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
+    if (teamHasActors(otherTeam)) {
+      beginHumanTeamTurn(otherTeam);
+    } else if (teamHasActors(finishedTeam)) {
+      beginHumanTeamTurn(finishedTeam);
+    } else if (!closeRound()) {
+      startNextRound();
+    }
+    return;
+  }
+
+  if (roundLeader() === finishedTeam) {
+    beginHumanTeamTurn(finishedTeam === TEAM_BLUE ? TEAM_RED : TEAM_BLUE);
+    return;
+  }
+  if (!closeRound()) startNextRound();
 }
 
 /* 19. TACTICAL AI
@@ -4480,11 +4557,15 @@ function autoSelectNextTroopUnit(team) {
 /* Hands the field to the crimson legion. */
 function beginEnemyTurn(message) {
   currentTurn = "enemy";
-  gameState = STATE_ENEMY_TURN;
+  gameState = battleMode === "hotseat" ? STATE_PLAYER_SELECTING : STATE_ENEMY_TURN;
   updateTurnBanner();
   fxAnnounceTurn("enemy");
   updateEndTurnButton();
-  if (message) logEvent(message, "ai");
+  if (message) logEvent(message, battleMode === "hotseat" ? "system" : "ai");
+  if (battleMode === "hotseat") {
+    if (getTurnModeId() === "troop") autoSelectNextTroopUnit(TEAM_RED);
+    return;
+  }
   runEnemyTurn();
 }
 
@@ -4780,7 +4861,7 @@ function finalizeBattleResult(victory, outcome) {
 
   /* A spectator battle pays nothing at all: no experience, no battle in the
    * tally, no level, no change to the saved profile. */
-  if (battleMode === "spectator") {
+  if (battleMode === "spectator" || battleMode === "hotseat") {
     updateProgressionUI();
     updateChampionPanel();
     renderBattleReport(outcome || (victory ? "victory" : "defeat"));
@@ -4820,7 +4901,7 @@ function finalizeBattleResult(victory, outcome) {
 
 function awardExperienceForDefeat(defeatedUnit) {
   /* A spectator battle pays nothing, so nothing is written down either. */
-  if (battleMode === "spectator") return;
+  if (battleMode === "spectator" || battleMode === "hotseat") return;
   const base = XP_REWARDS[defeatedUnit.type] || 10;
   let total = base;
   let reason = `defeated ${defeatedUnit.displayName}`;
@@ -4857,7 +4938,7 @@ function awardExperienceForDefeat(defeatedUnit) {
 function createDuel(mode) {
   duel.active = true;
   duel.id += 1;
-  duel.mode = mode === "spectator" ? "spectator" : "player";
+  duel.mode = mode === "spectator" || mode === "hotseat" ? mode : "player";
   duel.matchNumber = 1;
   duel.blueWins = 0;
   duel.redWins = 0;
@@ -4923,7 +5004,7 @@ function getDuelState() {
 /* Starts a duel: a fresh series, fought on the ground that is chosen. */
 function startDuel(options) {
   const opts = options || {};
-  const mode = opts.mode === "spectator" ? "spectator" : "player";
+  const mode = opts.mode === "spectator" || opts.mode === "hotseat" ? opts.mode : "player";
   createDuel(mode);
   resetField();
   startBattle({ mode, opener: duel.opener });
@@ -4982,7 +5063,7 @@ function finishDuel() {
   const outcome = duel.result === "victory" ? "victory"
     : duel.result === "defeat" ? "defeat" : "draw";
 
-  if (battleMode !== "spectator") {
+  if (battleMode !== "spectator" && battleMode !== "hotseat") {
     /* The duel is what the profile counts. */
     progression.battles += 1;
     if (outcome === "victory") {
@@ -5292,7 +5373,8 @@ function resetField(options) {
   renderTerrain();
 
   $modeButton.disabled = false;
-  $modeButton.textContent = battleMode === "spectator" ? "AI vs AI" : "Hum vs AI";
+  $modeButton.textContent = battleMode === "spectator" ? "AI vs AI"
+    : battleMode === "hotseat" ? "Hum vs Hum" : "Hum vs CPU";
   $battleResult.classList.add("hidden");
   $battleResult.className = "battle-result hidden";
   hideBattleReport();
@@ -5311,13 +5393,10 @@ function resetField(options) {
   updateActionButtons();
 }
 
-/* The mode button lets the player pick how the next battle is fought:
- * Hum vs AI starts a duel against the crimson legion, AI vs AI starts a
- * spectator show. It toggles between the two states and is locked while a
- * battle runs. */
+/* The mode button chooses the next duel format and is locked during a series. */
 function updateActionButtons() {
   if (!$modeButton) return;
-  $modeButton.disabled = battleActive || tournament.active;
+  $modeButton.disabled = battleActive || tournament.active || (duel.active && !duel.finished);
   if ($tournamentButton) {
     $tournamentButton.textContent = tournament.active
       ? (tournament.simulating ? "SIMULATING..." : "CUP IN PROGRESS")
@@ -5330,15 +5409,16 @@ function updateActionButtons() {
   updateSpeedButton();
   /* The stylesheet uses this on a phone: during a battle the footer keeps only what is needed. */
   if (document.body && document.body.classList) document.body.classList.toggle("battle-on", !!battleActive);
-  $modeButton.textContent = battleMode === "spectator" ? "AI vs AI" : "Hum vs AI";
+  $modeButton.textContent = battleMode === "spectator" ? "AI vs AI"
+    : battleMode === "hotseat" ? "Hum vs Hum" : "Hum vs CPU";
   updateEndTurnButton();
 }
 
-/* Toggles the battle mode between Hum vs AI and AI vs AI. Only works when
- * no battle is running. */
+/* Cycles between solo, local two-player and AI exhibition modes. */
 function toggleBattleMode() {
-  if (battleActive || tournament.active) return false;
-  const next = battleMode === "spectator" ? "player" : "spectator";
+  if (battleActive || tournament.active || (duel.active && !duel.finished)) return false;
+  const next = battleMode === "player" ? "hotseat"
+    : battleMode === "hotseat" ? "spectator" : "player";
   setBattleMode(next);
   updateActionButtons();
   return true;
@@ -5406,7 +5486,8 @@ function renderBattleReport(outcome) {
       : battleLedger.ending === "even" ? "EVEN ARMIES" : "ELIMINATION";
   }
   if ($reportMode) {
-    $reportMode.textContent = battleLedger.spectator ? "SPECTATOR" : "PLAYER";
+    $reportMode.textContent = battleLedger.spectator ? "SPECTATOR"
+      : battleMode === "hotseat" ? "LOCAL HUMAN VS HUMAN" : "HUMAN VS CPU";
   }
   /* The score of the series, when the match was one of a duel. */
   if ($reportDuel) {
@@ -5421,6 +5502,8 @@ function renderBattleReport(outcome) {
       $reportBreakdown.textContent = duel.finished
         ? `Duel ${duelScoreLabel()} — Damage ${battleLedger.xp.damage} XP  ·  Kills ${battleLedger.xp.kill} XP  ·  Victory ${battleLedger.xp.victory} XP`
         : `Duel ${duelScoreLabel()} — Damage ${battleLedger.xp.damage} XP  ·  Kills ${battleLedger.xp.kill} XP  ·  The duel is not over yet`;
+    } else if (battleMode === "hotseat") {
+      $reportBreakdown.textContent = "Local human duel — progression rewards are disabled.";
     } else {
       $reportBreakdown.textContent = `Damage ${battleLedger.xp.damage} XP  ·  Kills ${battleLedger.xp.kill} XP  ·  Victory ${battleLedger.xp.victory} XP`;
     }
@@ -5465,10 +5548,10 @@ function updateTurnBanner() {
   }
 
   if (currentTurn === "player") {
-    $turnText.textContent = "PLAYER TURN";
+    $turnText.textContent = battleMode === "hotseat" ? "AZURE PLAYER TURN" : "PLAYER TURN";
     $turnBanner.style.borderColor = "rgba(233, 198, 108, 0.3)";
   } else if (currentTurn === "enemy") {
-    $turnText.textContent = "ENEMY TURN";
+    $turnText.textContent = battleMode === "hotseat" ? "CRIMSON PLAYER TURN" : "ENEMY TURN";
     $turnBanner.style.borderColor = "rgba(248, 113, 113, 0.3)";
   } else {
     $turnText.textContent = "BATTLE ENDED";
@@ -5500,7 +5583,7 @@ function updateBattleStatus() {
     return;
   }
 
-  if (currentTurn === "enemy") {
+  if (currentTurn === "enemy" && battleMode !== "hotseat") {
     $status.textContent = "CRIMSON LEGION ADVANCING...";
     return;
   }
@@ -5521,7 +5604,9 @@ function updateBattleStatus() {
     }
   }
 
-  $status.textContent = "SELECT A BLUE UNIT";
+  $status.textContent = battleMode === "hotseat" && currentTurn === "enemy"
+    ? "SELECT A CRIMSON UNIT"
+    : "SELECT A BLUE UNIT";
 }
 
 function updateEndTurnButton() {
@@ -5538,13 +5623,19 @@ function updateEndTurnButton() {
   }
 
   $endTurnButton.textContent = "END TURN";
-  const anyBlueCanAct = blueUnitIds.some(id => {
+  if (!isHumanTurn()) {
+    $endTurnButton.disabled = true;
+    return;
+  }
+  const activeTeam = isHumanTurn() ? humanTurnTeam() : TEAM_BLUE;
+  const activeIds = activeTeam === TEAM_BLUE ? blueUnitIds : redUnitIds;
+  const anyCanAct = activeIds.some(id => {
     const u = units.get(id);
     if (!u || !u.alive || u.defeated) return false;
     if (!u.hasMoved || !u.hasAttacked) return true;
     return getReadyAbilities(u).length > 0;
   });
-  $endTurnButton.disabled = !anyBlueCanAct;
+  $endTurnButton.disabled = !anyCanAct && getTurnModeId() !== "troop";
 }
 
 function logEvent(text, type) {
@@ -5763,13 +5854,14 @@ function placeMarker(marker, col, row) {
 
 /* Preview: all reachable cells for every blue fighter that can still act.
  * Drawn as blue circles from the start of the player turn (v1.12.2). */
-function showPreviewMoveIndicators() {
+function showPreviewMoveIndicators(team) {
   clearMoveIndicators();
-  if (!battleActive || currentTurn !== "player" || battleMode === "spectator") return;
+  const previewTeam = team || TEAM_BLUE;
+  if (!battleActive || !isHumanTurn()) return;
 
   const seen = new Set();
   for (const [, unit] of units) {
-    if (unit.team !== TEAM_BLUE || !unit.alive || unit.defeated) continue;
+    if (unit.team !== previewTeam || !unit.alive || unit.defeated) continue;
     if (unit.hasMoved || unit.hasAttacked) continue;
     const cells = getReachableCells(unit);
     for (const cell of cells) {
@@ -5777,13 +5869,14 @@ function showPreviewMoveIndicators() {
       if (seen.has(key)) continue;
       seen.add(key);
       const marker = document.createElement("div");
-      marker.className = "move-indicator preview-move";
+      marker.className = "move-indicator preview-move" +
+        (previewTeam === TEAM_RED ? " preview-move-crimson" : "");
       marker.style.left = `${colPercent(cell.col)}%`;
       marker.style.top = `${rowPercent(cell.row)}%`;
       marker.title = describeTerrain(cell.col, cell.row);
-      /* Clicking a preview cell selects a blue unit that can reach it. */
+      /* Clicking a preview cell selects a unit that can reach it. */
       marker.addEventListener("click", () => {
-        const candidate = findBlueUnitThatCanReach(cell.col, cell.row);
+        const candidate = findUnitThatCanReach(previewTeam, cell.col, cell.row);
         if (candidate) selectUnit(candidate.id);
       });
       $moveIndicators.appendChild(marker);
@@ -5792,9 +5885,9 @@ function showPreviewMoveIndicators() {
   }
 }
 
-function findBlueUnitThatCanReach(col, row) {
+function findUnitThatCanReach(team, col, row) {
   for (const [, unit] of units) {
-    if (unit.team !== TEAM_BLUE || !unit.alive || unit.defeated || unit.hasMoved) continue;
+    if (unit.team !== team || !unit.alive || unit.defeated || unit.hasMoved) continue;
     if (canMoveTo(unit, col, row)) return unit;
   }
   return null;
@@ -5857,9 +5950,9 @@ function onUnitClick(id) {
     logEvent("You are watching the show — the legions fight on their own.", "system");
     return;
   }
-  if (currentTurn !== "player" || actionLock) return;
+  if (!isHumanTurn() || actionLock) return;
 
-  if (unit.team === TEAM_BLUE) {
+  if (unit.team === humanTurnTeam()) {
     selectUnit(id);
     return;
   }
@@ -5907,7 +6000,7 @@ function onUnitClick(id) {
 function onMoveClick(unitId, col, row) {
   const unit = units.get(unitId);
   if (!unit || unit.hasMoved || unit.hasAttacked) return;
-  if (!battleActive || currentTurn !== "player" || actionLock) return;
+  if (!battleActive || !isHumanTurn() || unit.team !== humanTurnTeam() || actionLock) return;
 
   if (canMoveTo(unit, col, row)) {
     moveUnit(unit, col, row);
@@ -5925,11 +6018,11 @@ function onMoveClick(unitId, col, row) {
 }
 
 function onAttackClick(attackerId, targetId) {
-  if (!battleActive || currentTurn !== "player" || actionLock) return;
+  if (!battleActive || !isHumanTurn() || actionLock) return;
 
   const attacker = units.get(attackerId);
   const target = units.get(targetId);
-  if (!attacker || !target) return;
+  if (!attacker || !target || attacker.team !== humanTurnTeam()) return;
 
   if (!canAttack(attacker, target)) {
     const reach = getMeleeReach(attacker);
@@ -6240,9 +6333,9 @@ function initGame() {
 
   if ($braceButton) {
     $braceButton.addEventListener("click", () => {
-      if (currentTurn !== "player" || gameState !== STATE_PLAYER_SELECTING) return;
+      if (!isHumanTurn() || gameState !== STATE_PLAYER_SELECTING) return;
       const unit = selectedUnitId ? units.get(selectedUnitId) : null;
-      if (!unit || unit.team !== TEAM_BLUE) return;
+      if (!unit || unit.team !== humanTurnTeam()) return;
       if (!makeDefenceStand(unit)) return;
       clearSelection();
       updateBattleStatus();
@@ -6282,7 +6375,7 @@ function handleGlobalKey(e) {
   } else if (e.key === "d" || e.key === "D") {
     onActionIconClick("defend");
   } else if (e.key === "Escape") {
-    if (currentTurn === "player" && selectedUnitId && !actionLock) {
+    if (isHumanTurn() && selectedUnitId && !actionLock) {
       clearSelection();
       updateBattleStatus();
     }
@@ -6291,9 +6384,9 @@ function handleGlobalKey(e) {
 
 /* Handle clicks on the Shield / Sword / Bow icons. */
 function onActionIconClick(action) {
-  if (currentTurn !== "player" || gameState !== STATE_PLAYER_SELECTING || actionLock) return;
+  if (!isHumanTurn() || gameState !== STATE_PLAYER_SELECTING || actionLock) return;
   const unit = selectedUnitId ? units.get(selectedUnitId) : null;
-  if (!unit || unit.team !== TEAM_BLUE) return;
+  if (!unit || unit.team !== humanTurnTeam()) return;
 
   if (action === "defend") {
     if (!makeDefenceStand(unit)) return;
@@ -6325,7 +6418,7 @@ function onActionIconClick(action) {
 /* pendingAttackKind is declared with the other game-state lets above. */
 
 /* The start / end button does one of three things: before a battle it starts
- * a duel (Hum vs AI) or a show (AI vs AI) in the currently selected mode, it
+ * a duel (Human vs CPU or local Human vs Human) or a show (AI vs AI), it
  * opens the next match of a duel that is still running, or — once a battle is
  * under way — it ends the player's turn. */
 function onStartEndButtonClick() {
@@ -6346,7 +6439,7 @@ function onStartEndButtonClick() {
     if (battleMode === "spectator") {
       startSpectatorBattle();
     } else {
-      startDuel({ mode: "player" });
+      startDuel({ mode: battleMode });
     }
     return;
   }

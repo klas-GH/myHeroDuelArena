@@ -2842,8 +2842,8 @@ section("79. The report reads the ledger");
     "the report shows the health that was left");
   assert(doc.getElementById("report-decided").textContent === "ELIMINATION",
     "the report names what settled the fight");
-  assert(doc.getElementById("report-mode").textContent === "PLAYER",
-    "the report says that this was a player battle");
+  assert(doc.getElementById("report-mode").textContent === "HUMAN VS CPU",
+    "the report identifies a human-versus-CPU battle");
   assert(ledger.ending === "elimination", "the ledger records how the fight ended");
   assert(ledger.actions.blue.attack + ledger.actions.red.attack +
     ledger.actions.blue.move + ledger.actions.red.move +
@@ -3198,6 +3198,48 @@ section("86b. A completed duel returns to commander selection");
   assert(api.getDuelState().result === "victory", "winning two clashes ends the duel");
   assert(!doc.getElementById("intro").classList.contains("hidden"),
     "the commander screen returns after the duel is complete");
+}
+
+section("86b1. Local human-versus-human duels hand off turns without AI");
+
+{
+  const { api, doc } = newGame();
+  const redBefore = api.getTeamUnits(TEAM_RED).map(unit => [unit.id, unit.col, unit.row]);
+  const profileBefore = api.getProgression();
+
+  api.hideIntro();
+  api.startDuel({ mode: "hotseat" });
+  assert(api.getBattleMode() === "hotseat", "the local duel starts in hotseat mode");
+  assert(api.getDuelState().mode === "hotseat", "the best-of-three series keeps hotseat mode");
+
+  api.endPlayerTurn(true);
+  assert(api.getState().currentTurn === "enemy", "the crimson human receives the first handoff");
+  const redUnit = api.getTeamUnits(TEAM_RED)[0];
+  api.selectUnit(redUnit.id);
+  assert(api.getState().selectedUnitId === redUnit.id, "the crimson player can select a unit on their turn");
+  api.endPlayerTurn(true);
+
+  const redAfter = api.getTeamUnits(TEAM_RED).map(unit => [unit.id, unit.col, unit.row]);
+  assert(JSON.stringify(redAfter) === JSON.stringify(redBefore),
+    "ending a crimson turn does not secretly run the CPU");
+  assert(api.getState().currentTurn === "enemy", "the next round honors its crimson opener");
+  api.endPlayerTurn(true);
+  assert(api.getState().currentTurn === "player", "the crimson opener hands the next turn to Azure");
+
+  for (let match = 0; match < 2; match++) {
+    for (const unit of api.getTeamUnits(TEAM_RED)) {
+      api.applyDamage(unit.id, 999, { countDamage: true, team: TEAM_BLUE });
+    }
+    api.checkBattleEnd();
+    if (match === 0) api.startNextDuelMatch();
+  }
+  assert(api.getDuelState().result === "victory", "the local duel ends after two of three clashes");
+  assert(api.getProgression().battles === profileBefore.battles,
+    "local human-versus-human duels do not affect progression battle counts");
+  assert(api.getProgression().xp === profileBefore.xp,
+    "local human-versus-human duels do not award farmable experience");
+  assert(!doc.getElementById("intro").classList.contains("hidden"),
+    "the commander entry screen returns after the local series");
 }
 
 section("86c. The 16-team tournament advances and awards its cup");
@@ -4484,6 +4526,8 @@ section("116. The commanders and the introduction (v1.13.1)");
   const fsC = require("fs");
   const html = fsC.readFileSync(__dirname + "/index.html", "utf8").replace(/\r\n/g, "\n");
   assert(html.includes('id="intro"') && html.includes('role="dialog"'), "there is an introduction");
+  assert(html.includes('id="mode-select-player"') && html.includes('id="mode-select-hotseat"'),
+    "the entry screen offers solo and local human modes");
   assert((html.match(/class="intro-card"/g) || []).length === 2, "with two commanders to choose from");
   assert(html.includes('data-commander="princess"') && html.includes('data-commander="prince"'), "the Princess and the Prince");
   assert(html.includes('id="commander-blue"') && html.includes('id="commander-red"'), "each side of the field has a commander");
