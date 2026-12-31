@@ -10,6 +10,7 @@ const CAPACITY = 8;
 const LOBBY_TIMEOUT_MS = 10 * 60 * 1000;
 const CURRENT_KEY = "current-tournament";
 const NEXT_ID_KEY = "next-tournament-id";
+const SKIRMISH_KEY = "quick-skirmish";
 
 const CPU_NAMES = [
   "Ashen Crown", "Bronze Falcons", "Cobalt Guard", "Dawn Sentinels",
@@ -41,6 +42,16 @@ function publicTournament(tournament) {
     finalMatch: tournament.finalMatch || null,
     championId: tournament.championId || null,
     championName: tournament.championName || null
+  };
+}
+
+function publicSkirmish(skirmish) {
+  if (!skirmish) return null;
+  return {
+    id: skirmish.id,
+    status: skirmish.status,
+    createdAt: skirmish.createdAt,
+    players: skirmish.players.map(({ id, name, seat }) => ({ id, name, seat }))
   };
 }
 
@@ -89,6 +100,23 @@ export class TournamentRegistry {
 
     if (url.pathname === "/api/tournament/join" && request.method === "POST") {
       return this.join(request);
+    }
+
+    if (url.pathname === "/api/skirmish" && request.method === "GET") {
+      const skirmish = await this.storage.get(SKIRMISH_KEY);
+      return jsonResponse({ skirmish: publicSkirmish(skirmish) });
+    }
+
+    if (url.pathname === "/api/skirmish/join" && request.method === "POST") {
+      return this.joinSkirmish(request);
+    }
+
+    if (url.pathname === "/api/skirmish/start" && request.method === "POST") {
+      return this.startSkirmish(request);
+    }
+
+    if (url.pathname === "/api/skirmish/action" && request.method === "POST") {
+      return this.submitSkirmishAction(request);
     }
 
     const matchGet = url.pathname.match(/^\/api\/tournament\/match\/([^/]+)$/);
@@ -201,6 +229,147 @@ export class TournamentRegistry {
       await this.storage.deleteAlarm();
     }
 
+    return jsonResponse(result.body, result.status);
+  }
+
+  async joinSkirmish(request) {
+    let input;
+    try {
+      const text = await request.text();
+      if (text.length > 2048) return jsonResponse({ error: "Request is too large." }, 413);
+      input = JSON.parse(text);
+    } catch {
+      return jsonResponse({ error: "Send a valid JSON request." }, 400);
+    }
+    const name = cleanName(input?.name);
+    if (!name) return jsonResponse({ error: "Name must be 2–20 characters." }, 400);
+    if (!validJoinToken(input.joinToken)) {
+      return jsonResponse({ error: "A 256-bit join token is required." }, 400);
+    }
+    const tokenHash = await sha256(input.joinToken);
+    let result;
+    await this.storage.transaction(async transaction => {
+      let skirmish = await transaction.get(SKIRMISH_KEY);
+      if (!skirmish || skirmish.status === "finished") {
+        skirmish = {
+          id: `skirmish-${crypto.randomUUID().slice(0, 8)}`,
+          status: "waiting",
+          createdAt: Date.now(),
+          players: []
+        };
+      }
+
+      const existing = skirmish.players.find(player => player.tokenHash === tokenHash);
+      if (existing) {
+        result = {
+          status: 200,
+          body: { skirmish: publicSkirmish(skirmish), playerId: existing.id, rejoined: true }
+        };
+        return;
+      }
+
+      if (skirmish.status === "active") {
+        result = {
+          status: 409,
+          body: { error: "Quick matchmaking is currently busy.", skirmish: publicSkirmish(skirmish) }
+        };
+        return;
+      }
+      if (skirmish.players.length >= 2) {
+        skirmish = {
+          id: `skirmish-${crypto.randomUUID().slice(0, 8)}`,
+          status: "waiting",
+          createdAt: Date.now(),
+          players: []
+        };
+      }
+
+      const player = {
+        id: `s-${crypto.randomUUID()}`,
+        name,
+        seat: skirmish.players.length + 1,
+        tokenHash
+      };
+      skirmish.players.push(player);
+      if (skirmish.players.length === 2) {
+        skirmish.status = "active";
+        const matchId = skirmish.id;
+        await transaction.put(`match:${matchId}`, createMatchState(
+          matchId, (Date.now() ^ skirmish.players.length * 2654435761) >>> 0,
+          skirmish.players[0].id, skirmish.players[1].id
+        ));
+      }
+      await transaction.put(SKIRMISH_KEY, skirmish);
+      result = {
+        status: 200,
+        body: { skirmish: publicSkirmish(skirmish), playerId: player.id, rejoined: false }
+      };
+    });
+    return jsonResponse(result.body, result.status);
+  }
+
+  async startSkirmish(request) {
+    const parsed = await this.parseMatchRequest(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    let result;
+    await this.storage.transaction(async transaction => {
+      const skirmish = await transaction.get(SKIRMISH_KEY);
+      if (!skirmish || skirmish.status !== "active") {
+        result = { status: 409, body: { error: "Waiting for another player." } };
+        return;
+      }
+      const player = skirmish.players.find(candidate => candidate.tokenHash === parsed.tokenHash);
+      if (!player) {
+        result = { status: 403, body: { error: "You are not in this skirmish." } };
+        return;
+      }
+      const team = player.id === skirmish.players[0].id ? "blue" : "red";
+      const matchState = await transaction.get(`match:${skirmish.id}`);
+      result = {
+        status: 200,
+        body: { match: publicMatchState(matchState), skirmish: publicSkirmish(skirmish), yourTeam: team }
+      };
+    });
+    return jsonResponse(result.body, result.status);
+  }
+
+  async submitSkirmishAction(request) {
+    const parsed = await this.parseMatchRequest(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    let result;
+    await this.storage.transaction(async transaction => {
+      const skirmish = await transaction.get(SKIRMISH_KEY);
+      if (!skirmish || skirmish.status !== "active") {
+        result = { status: 409, body: { error: "There is no active skirmish." } };
+        return;
+      }
+      const player = skirmish.players.find(candidate => candidate.tokenHash === parsed.tokenHash);
+      if (!player) {
+        result = { status: 403, body: { error: "You are not in this skirmish." } };
+        return;
+      }
+      const team = player.id === skirmish.players[0].id ? "blue" : "red";
+      const matchId = skirmish.id;
+      let matchState = await transaction.get(`match:${matchId}`);
+      if (!matchState) {
+        matchState = createMatchState(matchId, Date.now() >>> 0,
+          skirmish.players[0].id, skirmish.players[1].id);
+      }
+      const actionResult = applyMatchAction(matchState, team, parsed.input.action);
+      if (!actionResult.ok) {
+        result = { status: 400, body: { error: actionResult.error, match: publicMatchState(matchState) } };
+        return;
+      }
+      await transaction.put(`match:${matchId}`, matchState);
+      if (matchState.status === "finished") {
+        skirmish.status = "finished";
+        await transaction.put(SKIRMISH_KEY, skirmish);
+      }
+      result = {
+        status: 200,
+        body: { match: publicMatchState(matchState), skirmish: publicSkirmish(skirmish), yourTeam: team }
+      };
+    });
     return jsonResponse(result.body, result.status);
   }
 

@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.14.6";
+const APP_VERSION = "v1.14.7";
 const DUEL_RULES = globalThis.MyHeroDuelRules;
 if (!DUEL_RULES) throw new Error("Shared duel rules must load before game.js.");
 
@@ -1036,6 +1036,7 @@ let onlinePlayerId = null;
 let onlineMatchId = null;
 let onlineMatchState = null;
 let onlineMatchTeam = null;
+let onlineModeType = "tournament";
 
 /* The instant driver steers a show itself, so the series is advanced by the
  * driver and not by the timer that carries a show from one match to the
@@ -1762,6 +1763,7 @@ function getOnlineJoinToken() {
 }
 
 function openOnlineTournament() {
+  onlineModeType = "tournament";
   if ($onlineTournamentPanel) $onlineTournamentPanel.classList.remove("hidden");
   if ($tournamentNotice) $tournamentNotice.classList.remove("hidden");
   if ($tournamentNoticeTitle) $tournamentNoticeTitle.textContent = "SHARED ONLINE CUP";
@@ -1773,6 +1775,21 @@ function openOnlineTournament() {
     if ($onlinePlayerName && savedName) $onlinePlayerName.value = savedName;
   } catch (e) { /* storage is optional */ }
   refreshOnlineTournament();
+}
+
+function openOnlineSkirmish() {
+  onlineModeType = "skirmish";
+  if ($onlineTournamentPanel) $onlineTournamentPanel.classList.remove("hidden");
+  if ($tournamentNotice) $tournamentNotice.classList.remove("hidden");
+  if ($tournamentNoticeTitle) $tournamentNoticeTitle.textContent = "QUICK ONLINE SKIRMISH";
+  if ($tournamentNoticeDetail) {
+    $tournamentNoticeDetail.textContent = "Join the matchmaking queue. The match starts when one other player joins.";
+  }
+  try {
+    const savedName = localStorage.getItem("heroDuelArena.onlinePlayerName");
+    if ($onlinePlayerName && savedName) $onlinePlayerName.value = savedName;
+  } catch (e) { /* storage is optional */ }
+  refreshOnlineSkirmish();
 }
 
 async function refreshOnlineTournament() {
@@ -1796,6 +1813,30 @@ async function refreshOnlineTournament() {
   }
 }
 
+async function refreshOnlineSkirmish() {
+  if (!ONLINE_TOURNAMENT_URL) {
+    setOnlineTournamentStatus("Online server not configured.");
+    return;
+  }
+  try {
+    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}/api/skirmish`);
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || "Unable to read matchmaking.");
+    const skirmish = body.skirmish;
+    if (!skirmish) {
+      setOnlineTournamentStatus("Matchmaking queue is empty.");
+    } else {
+      setOnlineTournamentStatus(`Skirmish ${skirmish.id} · ${skirmish.status} · ${skirmish.players.length}/2 players`);
+      if ($onlineMatchStart) {
+        $onlineMatchStart.disabled = skirmish.status !== "active";
+        $onlineMatchStart.textContent = skirmish.status === "active" ? "START SKIRMISH" : "WAITING";
+      }
+    }
+  } catch (error) {
+    setOnlineTournamentStatus(`Matchmaking unavailable: ${error.message}`);
+  }
+}
+
 async function joinOnlineTournament() {
   if (!ONLINE_TOURNAMENT_URL) {
     setOnlineTournamentStatus("Online server not configured.");
@@ -1810,16 +1851,27 @@ async function joinOnlineTournament() {
     localStorage.setItem("heroDuelArena.onlinePlayerName", name);
   } catch (e) { /* storage is optional */ }
   try {
-    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}/api/tournament/join`, {
+    const endpoint = onlineModeType === "skirmish" ? "/api/skirmish/join" : "/api/tournament/join";
+    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}${endpoint}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name, joinToken: getOnlineJoinToken() })
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || "Unable to join.");
-    onlineTournament = body.tournament;
-    onlinePlayerId = body.playerId;
-    renderOnlineTournament();
+    if (onlineModeType === "skirmish") {
+      onlinePlayerId = body.playerId;
+      const skirmish = body.skirmish;
+      setOnlineTournamentStatus(`Skirmish ${skirmish.id} · ${skirmish.status} · ${skirmish.players.length}/2 players`);
+      if ($onlineMatchStart) {
+        $onlineMatchStart.disabled = skirmish.status !== "active";
+        $onlineMatchStart.textContent = skirmish.status === "active" ? "START SKIRMISH" : "WAITING";
+      }
+    } else {
+      onlineTournament = body.tournament;
+      onlinePlayerId = body.playerId;
+      renderOnlineTournament();
+    }
   } catch (error) {
     setOnlineTournamentStatus(`Join failed: ${error.message}`);
   }
@@ -1842,12 +1894,15 @@ function renderOnlineMatchState() {
 }
 
 async function startOnlineMatch() {
-  if (!ONLINE_TOURNAMENT_URL || !onlineMatchId) {
-    setOnlineTournamentStatus("Join the cup and wait for a match assigned to your seat.");
+  if (!ONLINE_TOURNAMENT_URL || (onlineModeType !== "skirmish" && !onlineMatchId)) {
+    setOnlineTournamentStatus("Join matchmaking or wait for a match assigned to your seat.");
     return;
   }
   try {
-    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}/api/tournament/match/${onlineMatchId}/start`, {
+    const endpoint = onlineModeType === "skirmish"
+      ? "/api/skirmish/start"
+      : `/api/tournament/match/${onlineMatchId}/start`;
+    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}${endpoint}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ joinToken: getOnlineJoinToken() })
@@ -1863,7 +1918,9 @@ async function startOnlineMatch() {
 }
 
 async function refreshOnlineMatch() {
-  if (!ONLINE_TOURNAMENT_URL || !onlineMatchId) return refreshOnlineTournament();
+  if (!ONLINE_TOURNAMENT_URL) return;
+  if (onlineModeType === "skirmish") return refreshOnlineSkirmish();
+  if (!onlineMatchId) return refreshOnlineTournament();
   try {
     const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}/api/tournament/match/${onlineMatchId}`);
     const body = await response.json();
@@ -1876,7 +1933,7 @@ async function refreshOnlineMatch() {
 }
 
 async function braceOnlineMatch() {
-  if (!ONLINE_TOURNAMENT_URL || !onlineMatchId || !onlineMatchState) {
+  if (!ONLINE_TOURNAMENT_URL || (onlineModeType !== "skirmish" && (!onlineMatchId || !onlineMatchState))) {
     setOnlineTournamentStatus("Start a match before submitting an action.");
     return;
   }
@@ -1888,7 +1945,10 @@ async function braceOnlineMatch() {
     return;
   }
   try {
-    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}/api/tournament/match/${onlineMatchId}/action`, {
+    const endpoint = onlineModeType === "skirmish"
+      ? "/api/skirmish/action"
+      : `/api/tournament/match/${onlineMatchId}/action`;
+    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}${endpoint}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -2015,10 +2075,12 @@ function updateIntroModeChoices() {
   const hotseat = document.getElementById ? document.getElementById("mode-select-hotseat") : null;
   const tournamentChoice = document.getElementById ? document.getElementById("mode-select-tournament") : null;
   const onlineChoice = document.getElementById ? document.getElementById("mode-select-online") : null;
+  const skirmishChoice = document.getElementById ? document.getElementById("mode-select-skirmish") : null;
   if (solo && solo.classList) solo.classList.toggle("chosen", battleMode === "player");
   if (hotseat && hotseat.classList) hotseat.classList.toggle("chosen", battleMode === "hotseat");
   if (tournamentChoice && tournamentChoice.classList) tournamentChoice.classList.toggle("chosen", tournament.active);
   if (onlineChoice && onlineChoice.classList) onlineChoice.classList.toggle("chosen", !!onlineTournament);
+  if (skirmishChoice && skirmishChoice.classList) skirmishChoice.classList.toggle("chosen", onlineModeType === "skirmish");
 }
 
 function chooseCommander(kind) {
@@ -2040,7 +2102,7 @@ function initIntro() {
     card.addEventListener("click", () => chooseCommander(card.getAttribute("data-commander")));
     card.addEventListener("mouseenter", () => fxSfx("select"));
   }
-  for (const id of ["mode-select-player", "mode-select-hotseat", "mode-select-tournament", "mode-select-online"]) {
+  for (const id of ["mode-select-player", "mode-select-hotseat", "mode-select-tournament", "mode-select-online", "mode-select-skirmish"]) {
     const button = document.getElementById(id);
     if (!button) continue;
     button.addEventListener("click", () => {
@@ -2056,6 +2118,14 @@ function initIntro() {
       if (id === "mode-select-online") {
         setBattleMode("player");
         openOnlineTournament();
+        updateActionButtons();
+        updateIntroModeChoices();
+        fxSfx("select");
+        return;
+      }
+      if (id === "mode-select-skirmish") {
+        setBattleMode("player");
+        openOnlineSkirmish();
         updateActionButtons();
         updateIntroModeChoices();
         fxSfx("select");
@@ -6499,7 +6569,10 @@ function initGame() {
     $onlineTournamentJoin.addEventListener("click", joinOnlineTournament);
   }
   if ($onlineTournamentRefresh) {
-    $onlineTournamentRefresh.addEventListener("click", refreshOnlineTournament);
+    $onlineTournamentRefresh.addEventListener("click", () => {
+      if (onlineModeType === "skirmish") refreshOnlineSkirmish();
+      else refreshOnlineTournament();
+    });
   }
   if ($onlineMatchStart) {
     $onlineMatchStart.addEventListener("click", startOnlineMatch);

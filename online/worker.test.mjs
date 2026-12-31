@@ -237,6 +237,35 @@ test("a finished tournament never loses the next tournament ID", async () => {
   assert.equal(await storage.get("next-tournament-id"), 3);
 });
 
+test("quick skirmish pairs two humans and tracks server match turns", async () => {
+  const { registry } = createRegistry();
+  const first = await registry.fetch(request("/api/skirmish/join", "POST", {
+    name: "Azure Player",
+    joinToken: token(101)
+  }));
+  const firstBody = await first.json();
+  assert.equal(first.status, 200);
+  assert.equal(firstBody.skirmish.status, "waiting");
+  assert.equal(firstBody.skirmish.players.length, 1);
+
+  const second = await registry.fetch(request("/api/skirmish/join", "POST", {
+    name: "Crimson Player",
+    joinToken: token(102)
+  }));
+  const secondBody = await second.json();
+  assert.equal(second.status, 200);
+  assert.equal(secondBody.skirmish.status, "active");
+  assert.equal(secondBody.skirmish.players.length, 2);
+
+  const started = await registry.fetch(request("/api/skirmish/start", "POST", {
+    joinToken: token(101)
+  }));
+  const startedBody = await started.json();
+  assert.equal(started.status, 200);
+  assert.equal(startedBody.yourTeam, "blue");
+  assert.equal(startedBody.match.status, "active");
+});
+
 test("CPU-filled opening matches can execute and close a bracket match", async () => {
   const { registry } = createRegistry();
   await join(registry, 1);

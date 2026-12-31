@@ -38,6 +38,13 @@ node --test online/worker.test.mjs online/rules.test.mjs
 - `POST /api/tournament/match/:id/start` — start or rejoin a bracket match.
 - `POST /api/tournament/match/:id/action` — submit `{ joinToken, action }`.
 
+Quick skirmish endpoints:
+
+- `GET /api/skirmish` — quick-pair queue state.
+- `POST /api/skirmish/join` — join or rejoin with `{ name, joinToken }`.
+- `POST /api/skirmish/start` — start or rejoin the paired match.
+- `POST /api/skirmish/action` — submit `{ joinToken, action }`.
+
 Supported action types are `move`, `attack`, and `brace`. The server rejects
 wrong-turn, wrong-player, malformed, and illegal actions; it never advances a
 bracket solely from a browser-reported winner.
