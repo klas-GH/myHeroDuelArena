@@ -1370,6 +1370,71 @@ body {
   white-space: nowrap;
 }
 
+#online-tournament-button {
+  border: 2px solid #6d9bc7;
+  border-radius: 6px;
+  background: linear-gradient(#4d7196, #26384a);
+  color: #ddecff;
+  padding: 6px 9px;
+  font-family: Georgia, serif;
+  font-size: 9px;
+  font-weight: bold;
+  letter-spacing: 0.7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#online-tournament-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.online-tournament-panel {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(233, 198, 108, 0.3);
+}
+
+.online-tournament-panel.hidden {
+  display: none;
+}
+
+.online-player-name {
+  min-width: 0;
+  height: 28px;
+  border: 1px solid #7d9ab6;
+  border-radius: 5px;
+  background: rgba(10, 21, 31, 0.95);
+  color: #eff7ff;
+  padding: 4px 8px;
+  font-family: Georgia, serif;
+}
+
+.online-tournament-action {
+  min-height: 28px;
+  border: 1px solid #9cb7cf;
+  border-radius: 5px;
+  background: #315170;
+  color: #f1f7ff;
+  padding: 4px 8px;
+  font-family: Georgia, serif;
+  font-size: 9px;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.online-tournament-status {
+  grid-column: 1 / -1;
+  color: #d5dfeb;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
 #tournament-button:disabled {
   opacity: 0.6;
   cursor: default;

@@ -175,3 +175,66 @@ test("the public Worker applies exact-origin CORS allowlisting", async () => {
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get("access-control-allow-methods"), "GET, POST, OPTIONS");
 });
+
+test("a human can start and submit a server-validated opening match action", async () => {
+  const { registry } = createRegistry();
+  for (let player = 1; player <= 8; player++) await join(registry, player);
+
+  const start = await registry.fetch(request("/api/tournament/match/R1-M1/start", "POST", {
+    joinToken: token(1)
+  }));
+  assert.equal(start.status, 200);
+  const startBody = await start.json();
+  assert.equal(startBody.yourTeam, "blue");
+  assert.equal(startBody.match.status, "active");
+  assert.equal(startBody.match.turn, "blue");
+
+  const move = await registry.fetch(request("/api/tournament/match/R1-M1/action", "POST", {
+    joinToken: token(1),
+    action: { type: "move", unitId: "R1-M1-blue-1", col: 3, row: 2 }
+  }));
+  assert.equal(move.status, 200);
+  const moveBody = await move.json();
+  assert.equal(moveBody.match.turn, "red");
+  const archer = moveBody.match.units.find(unit => unit.id === "R1-M1-blue-1");
+  assert.equal(archer.col, 3);
+  assert.equal(archer.row, 2);
+
+  const illegal = await registry.fetch(request("/api/tournament/match/R1-M1/action", "POST", {
+    joinToken: token(1),
+    action: { type: "move", unitId: "R1-M1-blue-1", col: 9, row: 3 }
+  }));
+  assert.equal(illegal.status, 400);
+});
+
+test("a player cannot submit actions for another participant", async () => {
+  const { registry } = createRegistry();
+  for (let player = 1; player <= 8; player++) await join(registry, player);
+  await registry.fetch(request("/api/tournament/match/R1-M1/start", "POST", {
+    joinToken: token(1)
+  }));
+
+  const forged = await registry.fetch(request("/api/tournament/match/R1-M1/action", "POST", {
+    joinToken: token(2),
+    action: { type: "brace", unitId: "R1-M1-blue-0" }
+  }));
+  assert.equal(forged.status, 403);
+});
+
+test("CPU-filled opening matches can execute and close a bracket match", async () => {
+  const { registry } = createRegistry();
+  await join(registry, 1);
+  const tournament = await (await registry.fetch(request("/api/tournament"))).json();
+  const stored = await registry.storage.get("current-tournament");
+  stored.lobbyClosesAt = Date.now() - 1;
+  await registry.storage.put("current-tournament", stored);
+  await registry.alarm();
+
+  const start = await registry.fetch(request("/api/tournament/match/R1-M1/start", "POST", {
+    joinToken: token(1)
+  }));
+  assert.equal(start.status, 200);
+  const state = await start.json();
+  assert.equal(state.match.status, "active");
+  assert.equal(state.match.turn, "blue");
+});

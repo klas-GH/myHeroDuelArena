@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.14.4";
+const APP_VERSION = "v1.14.5";
 const DUEL_RULES = globalThis.MyHeroDuelRules;
 if (!DUEL_RULES) throw new Error("Shared duel rules must load before game.js.");
 
@@ -868,6 +868,12 @@ const $tournamentNotice = document.getElementById("tournament-notice");
 const $tournamentNoticeTitle = document.getElementById("tournament-notice-title");
 const $tournamentNoticeDetail = document.getElementById("tournament-notice-detail");
 const $tournamentResults = document.getElementById("tournament-results");
+const $onlineTournamentButton = document.getElementById("online-tournament-button");
+const $onlineTournamentPanel = document.getElementById("online-tournament-panel");
+const $onlinePlayerName = document.getElementById("online-player-name");
+const $onlineTournamentJoin = document.getElementById("online-tournament-join");
+const $onlineTournamentRefresh = document.getElementById("online-tournament-refresh");
+const $onlineTournamentStatus = document.getElementById("online-tournament-status");
 const $introChoose = document.getElementById("intro-choose");
 const $selectionInfo = document.getElementById("selection-info");
 const $selectedName = document.getElementById("selected-name");
@@ -1017,6 +1023,14 @@ const tournament = {
   status: "idle",
   statusDetail: ""
 };
+
+const ONLINE_TOURNAMENT_URL = (typeof window !== "undefined" && window.MYHERO_TOURNAMENT_URL)
+  ? window.MYHERO_TOURNAMENT_URL
+  : (typeof location !== "undefined" && typeof URLSearchParams !== "undefined"
+      ? new URLSearchParams(location.search || "").get("tournamentApi")
+      : null);
+let onlineTournament = null;
+let onlinePlayerId = null;
 
 /* The instant driver steers a show itself, so the series is advanced by the
  * driver and not by the timer that carries a show from one match to the
@@ -1717,6 +1731,111 @@ function updateTournamentBattlefieldVisibility() {
     tournament.simulating || (!battleActive && (!duel.active || duel.finished))
   );
   document.body.classList.toggle("tournament-hide-battlefield", hideBattlefield);
+}
+
+function setOnlineTournamentStatus(text) {
+  if ($onlineTournamentStatus) $onlineTournamentStatus.textContent = text;
+  if ($status) $status.textContent = text;
+}
+
+function getOnlineJoinToken() {
+  try {
+    const saved = localStorage.getItem("heroDuelArena.onlineJoinToken");
+    if (saved && /^[a-f0-9]{64}$/i.test(saved)) return saved.toLowerCase();
+  } catch (e) { /* storage is optional */ }
+  let token = "";
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    token = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  } else {
+    token = Array.from({ length: 32 }, () => Math.floor(Math.random() * 256)
+      .toString(16).padStart(2, "0")).join("");
+  }
+  try { localStorage.setItem("heroDuelArena.onlineJoinToken", token); } catch (e) { /* storage is optional */ }
+  return token;
+}
+
+function openOnlineTournament() {
+  if ($onlineTournamentPanel) $onlineTournamentPanel.classList.remove("hidden");
+  if ($tournamentNotice) $tournamentNotice.classList.remove("hidden");
+  if ($tournamentNoticeTitle) $tournamentNoticeTitle.textContent = "SHARED ONLINE CUP";
+  if ($tournamentNoticeDetail) {
+    $tournamentNoticeDetail.textContent = "Join the one active 8-seat tournament. Empty seats become CPU entrants after 10 minutes.";
+  }
+  try {
+    const savedName = localStorage.getItem("heroDuelArena.onlinePlayerName");
+    if ($onlinePlayerName && savedName) $onlinePlayerName.value = savedName;
+  } catch (e) { /* storage is optional */ }
+  refreshOnlineTournament();
+}
+
+async function refreshOnlineTournament() {
+  if (!ONLINE_TOURNAMENT_URL) {
+    setOnlineTournamentStatus("Online server not configured. Add tournamentApi=https://worker-url in the game address.");
+    return;
+  }
+  if (typeof fetch !== "function") {
+    setOnlineTournamentStatus("This browser cannot reach the multiplayer server.");
+    return;
+  }
+  try {
+    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}/api/tournament`);
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || "Unable to read the tournament.");
+    onlineTournament = body.tournament;
+    renderOnlineTournament();
+  } catch (error) {
+    setOnlineTournamentStatus(`Online server unavailable: ${error.message}`);
+  }
+}
+
+async function joinOnlineTournament() {
+  if (!ONLINE_TOURNAMENT_URL) {
+    setOnlineTournamentStatus("Online server not configured.");
+    return;
+  }
+  const name = $onlinePlayerName ? $onlinePlayerName.value.trim() : "";
+  if (name.length < 2) {
+    setOnlineTournamentStatus("Choose a player name of 2–20 characters.");
+    return;
+  }
+  try {
+    localStorage.setItem("heroDuelArena.onlinePlayerName", name);
+  } catch (e) { /* storage is optional */ }
+  try {
+    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}/api/tournament/join`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name, joinToken: getOnlineJoinToken() })
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || "Unable to join.");
+    onlineTournament = body.tournament;
+    onlinePlayerId = body.playerId;
+    renderOnlineTournament();
+  } catch (error) {
+    setOnlineTournamentStatus(`Join failed: ${error.message}`);
+  }
+}
+
+function renderOnlineTournament() {
+  if (!onlineTournament) return;
+  const waiting = onlineTournament.status === "waiting";
+  const player = onlineTournament.players.find(candidate => candidate.id === onlinePlayerId);
+  let text = `Cup #${onlineTournament.id} · ${onlineTournament.humanCount} human / ${onlineTournament.cpuCount} CPU · ${waiting ? "registration open" : onlineTournament.status}`;
+  if (player) text += ` · seat ${player.seat}: ${player.name}`;
+  if (onlineTournament.openingMatches) {
+    text += ` · Opening: ${onlineTournament.openingMatches.map(match =>
+      `${match.leftName || "Seed"} vs ${match.rightName || "Seed"}`).join(" | ")}`;
+  }
+  if (onlineTournament.semifinalMatches) {
+    text += ` · Semifinals: ${onlineTournament.semifinalMatches.length}`;
+  }
+  if (onlineTournament.finalMatch) text += " · Final ready";
+  if (onlineTournament.championName) text += ` · Champion: ${onlineTournament.championName}`;
+  setOnlineTournamentStatus(text);
+  if ($onlineTournamentJoin) $onlineTournamentJoin.textContent = player ? "REJOIN CUP" : "JOIN CUP";
 }
 
 function updateTournamentUI() {
@@ -6250,6 +6369,16 @@ function initGame() {
       setSeed((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
       startTournament();
     });
+  }
+
+  if ($onlineTournamentButton) {
+    $onlineTournamentButton.addEventListener("click", openOnlineTournament);
+  }
+  if ($onlineTournamentJoin) {
+    $onlineTournamentJoin.addEventListener("click", joinOnlineTournament);
+  }
+  if ($onlineTournamentRefresh) {
+    $onlineTournamentRefresh.addEventListener("click", refreshOnlineTournament);
   }
 
   $endTurnButton.addEventListener("click", () => {

@@ -216,6 +216,8 @@
                   title="Cycle modes: Human vs CPU, same-device Human vs Human, and AI exhibition.">Hum vs CPU</button>
           <button id="tournament-button" type="button"
                   title="Enter a 16-team elimination tournament.">16-TEAM CUP</button>
+          <button id="online-tournament-button" type="button"
+                  title="Join the shared 8-seat multiplayer tournament.">ONLINE 8-CUP</button>
           <button id="end-turn-button" class="end-turn-button" type="button">START</button>
         </div>
       </div>
@@ -319,6 +321,13 @@
           <strong id="tournament-notice-title"></strong>
           <span id="tournament-notice-detail"></span>
           <div id="tournament-results" class="tournament-results hidden"></div>
+          <div id="online-tournament-panel" class="online-tournament-panel hidden">
+            <input id="online-player-name" class="online-player-name" type="text"
+                   maxlength="20" autocomplete="nickname" placeholder="Player name">
+            <button id="online-tournament-join" class="online-tournament-action" type="button">JOIN CUP</button>
+            <button id="online-tournament-refresh" class="online-tournament-action" type="button">REFRESH</button>
+            <span id="online-tournament-status" class="online-tournament-status"></span>
+          </div>
         </div>
       </div>
       <div class="intro-foot">Click a portrait to take command; the other leads the Crimson Legion.</div>

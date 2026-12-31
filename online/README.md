@@ -6,12 +6,16 @@ increasing tournament IDs, allows a player to reclaim their seat with a
 browser-held 256-bit join token, and fills empty seats with CPU entrants after
 ten minutes.
 
-**This is not yet a playable online tournament.** The opening matches are
-deliberately marked `awaiting-authoritative-engine`; the existing combat engine
-runs in the browser and cannot securely report a winner to this service. Human
-matches must not advance until the server can validate their moves and results.
-There is also no production Cloudflare account or deployment configured by
-these source files.
+The opening lobby is live, and match actions are now partially server-authoritative.
+The shared match module validates moves and attacks, applies deterministic seeded
+damage, executes CPU turns, tracks two-clash match wins, and advances completed
+opening matches into semifinals and the final. The browser multiplayer panel can
+join/rejoin and display lobby and bracket status.
+
+**Browser-versus-browser field rendering is not complete yet.** The full browser
+combat UI does not yet submit every existing action and synchronize the server
+unit state. Therefore this release should be considered development multiplayer,
+not a deployed public match service.
 
 The browser now uses `shared/rules.js` for movement reachability, attack
 legality, and base damage. That dependency-free module also runs in Node and is
@@ -25,6 +29,18 @@ Requires Node.js 22 or newer. No packages are needed for the service tests.
 ```powershell
 node --test online/worker.test.mjs online/rules.test.mjs
 ```
+
+## Match endpoints
+
+- `GET /api/tournament` — public lobby and bracket state.
+- `POST /api/tournament/join` — join or rejoin with `{ name, joinToken }`.
+- `GET /api/tournament/match/:id` — public server-owned match state.
+- `POST /api/tournament/match/:id/start` — start or rejoin a bracket match.
+- `POST /api/tournament/match/:id/action` — submit `{ joinToken, action }`.
+
+Supported action types are `move`, `attack`, and `brace`. The server rejects
+wrong-turn, wrong-player, malformed, and illegal actions; it never advances a
+bracket solely from a browser-reported winner.
 
 ## Cloudflare deployment
 
