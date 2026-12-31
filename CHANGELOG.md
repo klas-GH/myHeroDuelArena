@@ -3,6 +3,18 @@
 Newest first. Versions 1.12.3 – 1.12.9 are summarised from the commit log; the
 older notes are kept as they were written.
 
+## v1.14.9 — progression and deployment cleanup
+
+- Retired Rally Allies and filter its old unlock from saved profiles.
+- Moved ability unlocks to the selected champion's active ability chips and
+  removed the unused champion panel and duplicate text defence button.
+- Removed orphaned setup/map styles and synchronized documentation and render
+  checks with the current UI.
+- Added Worker and Edge render checks to Pages CI and included `shared/rules.js`
+  in the published site.
+- Tests: 1295 rule assertions, 173 DOM assertions, 141 render assertions and
+  13 Worker/rules tests.
+
 ## v1.14.4 — solo and local human duels
 
 - Made Human vs CPU the default and added explicit mode selection on the entry

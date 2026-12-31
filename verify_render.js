@@ -221,26 +221,13 @@ function findFreePort() {
   });
 }
 
-/* Kills any browser left behind by an earlier run of this script. */
-function killStaleBrowsers() {
-  return new Promise(resolve => {
-    const killer = spawn("taskkill", ["/F", "/T", "/IM", "msedge.exe"], { stdio: "ignore" });
-    killer.on("exit", () => resolve());
-    killer.on("error", () => resolve());
-    setTimeout(resolve, 5000);
-  });
-}
-
 async function main() {
   if (!fs.existsSync(EDGE)) {
     console.error("Edge not found at " + EDGE);
     process.exit(1);
   }
 
-  await killStaleBrowsers();
-
-  const profile = path.join(os.tmpdir(), "myHeroDuelArena-edge-verify");
-  try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch (e) { /* stale profile */ }
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "myHeroDuelArena-edge-verify-"));
   const port = await findFreePort();
   const browser = spawn(EDGE, [
     "--headless=new",
@@ -306,14 +293,20 @@ async function main() {
       if (!use) return { error: 'no use element' };
       const box = use.getBoundingClientRect();
       const parent = sil.getBoundingClientRect();
+      const image = document.querySelector('.unit-image');
+      const imageRect = image ? image.getBoundingClientRect() : null;
+      const svgRect = svg ? svg.getBoundingClientRect() : null;
       return {
         useIsSvg: use instanceof SVGElement,
         useNamespace: use.namespaceURI,
         href: use.getAttribute('href'),
         hasSvgWrapper: !!svg,
-        wrapperTag: svg ? svg.tagName : null,
-        wrapperWidth: svg ? svg.getBoundingClientRect().width : 0,
-        wrapperHeight: svg ? svg.getBoundingClientRect().height : 0,
+        hasViewBox: !!(svg && svg.getAttribute('viewBox')),
+        fallbackVisible: !!(svgRect && svgRect.width > 0 && svgRect.height > 0),
+        imageVisible: !!(image && image.complete && image.naturalWidth > 0 &&
+          imageRect && imageRect.width > 0 && imageRect.height > 0),
+        wrapperWidth: svgRect ? svgRect.width : 0,
+        wrapperHeight: svgRect ? svgRect.height : 0,
         silWidth: parent.width,
         silHeight: parent.height
       };
@@ -323,8 +316,12 @@ async function main() {
     assert(glyph.useIsSvg === true, "<use> is a real SVG element (not an HTML unknown element)");
     assert(glyph.useNamespace === "http://www.w3.org/2000/svg", `<use> is in the SVG namespace (got ${glyph.useNamespace})`);
     assert(glyph.hasSvgWrapper === true, "silhouette is wrapped in an <svg> element");
-    assert(glyph.wrapperWidth > 0 && glyph.wrapperHeight > 0, `<svg> wrapper renders with non-zero size (${glyph.wrapperWidth}x${glyph.wrapperHeight})`);
-    assert(glyph.wrapperWidth >= glyph.silWidth * 0.9, "<svg> wrapper fills the silhouette box");
+    assert(glyph.hasViewBox === true, "the SVG fallback retains its scalable viewBox");
+    assert(glyph.imageVisible || glyph.fallbackVisible,
+      "visible troop artwork is provided by the PNG or SVG fallback");
+    if (glyph.fallbackVisible) {
+      assert(glyph.wrapperWidth >= glyph.silWidth * 0.9, "<svg> fallback fills the silhouette box");
+    }
 
     console.log("\n2. Rendering — the troop artwork is in the DOM and sized");
 
@@ -634,15 +631,17 @@ async function main() {
     assert(!clickable.error, `a move marker exists${clickable.error ? " -> " + clickable.error : ""}`);
     assert(clickable.pointerEvents !== "none", `markers have pointer-events enabled (got ${clickable.pointerEvents})`);
     assert(clickable.hitIsMarker === true, `hit testing reaches the marker itself (got ${clickable.hitTag})`);
-    assert(clickable.team.includes("target-blue"), `move markers carry the team class (${clickable.team})`);
+    assert(/selected-move|preview-move/.test(clickable.team),
+      `move markers carry the current movement class (${clickable.team})`);
 
     console.log("\n9. Interaction — clicking a move marker moves the unit");
 
     const moved = await cdp.evaluate(`(() => {
-      const before = document.querySelector('.unit.blue').style.left;
+      const u = document.querySelector('.unit.blue');
+      const before = u.style.left;
       const m = document.querySelector('.move-indicator');
       m.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      const after = document.querySelector('.unit.blue').style.left;
+      const after = u.style.left;
       return { before, after, moved: before !== after };
     })()`);
 
@@ -673,35 +672,39 @@ async function main() {
     assert(terrain.hitIsTerrain === false,
       `terrain never covers a unit (hit test reached ${terrain.hitTag})`);
 
-    console.log("\n11. Progression — the champion strip and panel");
+    console.log("\n11. Progression — ability unlocks and the champion strip");
 
     const progression = await cdp.evaluate(`(() => {
+      const api = window.MyHeroDuelArena;
       const champ = document.querySelector('.unit.blue.champion');
       champ.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      const panel = document.getElementById('champion-panel');
+      const champion = api.getPlayerChampion();
+      champion.hasMoved = false;
+      champion.hasAttacked = false;
+      api.awardExperience(100, 'verify', 'verify:unlock');
+      const unlockButton = [...document.querySelectorAll('#ability-actions .ability-button')]
+        .find(button => /UNLOCK POWER STRIKE/.test(button.textContent));
+      const level = document.getElementById('prog-level').textContent;
+      const points = document.getElementById('prog-points').textContent;
+      const xp = document.getElementById('prog-xp-text').textContent;
+      if (unlockButton) unlockButton.click();
       return {
-        panelVisible: !panel.classList.contains('hidden'),
-        level: document.getElementById('prog-level').textContent,
-        points: document.getElementById('prog-points').textContent,
-        xp: document.getElementById('prog-xp-text').textContent,
-        abilities: [...document.querySelectorAll('#ability-list .ability-row')].map(r => ({
-          locked: r.classList.contains('locked'),
-          ready: r.classList.contains('ready')
-        })),
+        panelRemoved: document.getElementById('champion-panel') === null,
+        level, points, xp,
+        unlockOffered: !!unlockButton,
+        unlocked: api.getProgression().unlocked.includes('power_strike'),
         quickActions: document.querySelectorAll('#ability-actions .ability-button').length,
-        champLevel: document.getElementById('champ-level').textContent
+        selected: document.getElementById('selected-stats').textContent
       };
     })()`);
 
-    assert(progression.panelVisible === true, "selecting the champion opens the champion panel");
-    assert(progression.level === "1", `the progression strip shows the champion level (got ${JSON.stringify(progression.level)})`);
-    assert(progression.points === "1", `the progression strip shows the unspent ability points (got ${JSON.stringify(progression.points)})`);
+    assert(progression.panelRemoved === true, "the unused champion panel is removed");
+    assert(progression.level === "2", `the progression strip advances on level-up (got ${JSON.stringify(progression.level)})`);
+    assert(progression.points === "2", `the progression strip shows unspent ability points (got ${JSON.stringify(progression.points)})`);
     assert(/XP/.test(progression.xp), "the progression strip shows the experience counter");
-    assert(/LEVEL/.test(progression.champLevel), "the champion panel shows the level");
-    assert(progression.abilities.length === 3, `all three champion abilities are listed (${progression.abilities.length})`);
-    assert(progression.abilities.filter(a => a.locked).length === 2, "abilities above the current level are locked");
-    assert(progression.abilities.filter(a => a.ready).length === 1, "the unlocked ability is ready");
-    assert(progression.quickActions > 0, "a ready ability is offered as a quick action");
+    assert(progression.unlockOffered === true, "level-up offers the eligible ability unlock in the active selection panel");
+    assert(progression.unlocked === true, "the ability unlock chip updates progression");
+    assert(progression.quickActions > 0, "an unlocked ability is offered as a quick action");
 
     console.log("\n11.5 The champion — two weapons");
 
@@ -726,7 +729,6 @@ async function main() {
         melee,
         bowAtk: champ.shot ? champ.shot.atk : null,
         bowRange: api.getRangedReach(champ) === api.RANGED_REACH ? 'field' : 'short',
-        panel: document.getElementById('champ-stats').textContent,
         selected: document.getElementById('selected-stats').textContent
       };
     })()`);
@@ -734,7 +736,6 @@ async function main() {
     assert(weapons.bowRange === 'field', `the champion carries a bow that covers the ${weapons.bowRange}`);
     assert(weapons.canShoot === true, "the champion can loose an arrow at three cells");
     assert(weapons.shot < weapons.melee, `the arrow hits softer than the blow (${weapons.shot} < ${weapons.melee})`);
-    assert(/BOW/.test(weapons.panel), `the champion panel shows the bow (${weapons.panel})`);
     assert(/BOW/.test(weapons.selected), `the selection panel shows the bow (${weapons.selected})`);
 
     console.log("\n12. Progression — the level-up banner and the AI turn state");
@@ -749,8 +750,8 @@ async function main() {
     })()`);
 
     assert(levelUp.shown === true, `the level-up banner appears when the champion levels up (hidden=${!levelUp.shown})`);
-    assert(/LEVEL 2/.test(levelUp.text), `the banner names the new level (${levelUp.text})`);
-    assert(levelUp.level === "2", `the progression strip follows the level up (got ${levelUp.level})`);
+    assert(/LEVEL 3/.test(levelUp.text), `the banner names the new level (${levelUp.text})`);
+    assert(levelUp.level === "3", `the progression strip follows the level up (got ${levelUp.level})`);
 
     const aiTurn = await cdp.evaluate(`(() => {
       document.getElementById('end-turn-button').click();
@@ -808,7 +809,7 @@ async function main() {
         const units = [...document.querySelectorAll('.unit')];
         const layer = document.getElementById('blue-units');
         const lr = layer.getBoundingClientRect();
-        const controls = ['end-turn-button', 'progression-strip', 'champion-panel', 'mode-button']
+        const controls = ['end-turn-button', 'progression-strip', 'ability-button-wrap', 'mode-button']
           .map(id => document.getElementById(id))
           .filter(Boolean)
           .map(el => {
@@ -999,19 +1000,15 @@ async function main() {
     assert(picked.panelVisible === true, "the selection panel opens");
     assert(picked.moveMarkers > 0, `the reachable cells are marked (${picked.moveMarkers})`);
 
-    console.log("\n15. The pre-battle selector — real clicks on the cards");
+    console.log("\n15. The map and difficulty selection APIs");
 
-    /* The selector is the first thing a player touches, so it has to work
-     * with a real pointer: the hit test has to reach the card, the click has
-     * to change the battlefield that is drawn on the field.
-     *
-     * The selector is locked while a battle runs, so the fight is put back to
-     * the setup screen first. */
+    /* Maps remain engine-selectable, while difficulty also has a visible
+     * footer control. Reset the live battle before checking either option. */
     await cdp.evaluate(`(() => { window.MyHeroDuelArena.resetBattle(); })()`);
     await new Promise(r => setTimeout(r, 250));
 
-    /* The difficulty cycle button replaces the pre-battle selector: it lives
-     * in the footer and cycles the AI difficulty before a battle. */
+    /* The difficulty cycle button lives in the footer and cycles the AI
+     * difficulty before a battle. */
     const cycleInfo = await cdp.evaluate(`(() => {
       const api = window.MyHeroDuelArena;
       api.resetBattle();
@@ -1033,7 +1030,7 @@ async function main() {
     assert(cycleInfo.steps.every((s, i) => i % 2 === 0 ? s === true : s === 1),
       "the difficulty cycle steps Easy -> Normal -> Hard -> Easy through the engine");
 
-    /* Choosing a battlefield changes the drawn ground. */
+    /* Choosing a map through the engine API changes the drawn ground. */
     const beforeMap = await cdp.evaluate(`(() => {
       const api = window.MyHeroDuelArena;
       api.resetBattle();
@@ -1223,16 +1220,7 @@ async function main() {
     fatal = err;
   } finally {
     if (cdp) cdp.close();
-    /* Edge spawns child processes that keep the profile directory locked, so
-     * the whole process tree is killed before the profile is removed. */
-    try {
-      await new Promise(resolve => {
-        const killer = spawn("taskkill", ["/F", "/T", "/PID", String(browser.pid)], { stdio: "ignore" });
-        killer.on("exit", resolve);
-        killer.on("error", resolve);
-        setTimeout(resolve, 4000);
-      });
-    } catch (e) { /* fall back to the plain kill below */ }
+    /* Stop only the Edge process started by this run. */
     browser.kill();
     await new Promise(resolve => {
       if (browser.exitCode !== null) return resolve();

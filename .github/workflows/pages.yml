@@ -24,9 +24,20 @@ jobs:
           node-version: 22
       - run: node regression.js
       - run: node smoke_quick.js
+      - run: node --test online/worker.test.mjs online/rules.test.mjs
+
+  render:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node verify_render.js
 
   deploy:
-    needs: test
+    needs: [test, render]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -36,8 +47,9 @@ jobs:
       - name: Assemble the site (only what the game needs)
         run: |
           mkdir _site
-          cp index.html game.js feel.js balance.js style.css favicon.png manifest.json _site/
+          cp index.html game.js feel.js style.css favicon.png manifest.json _site/
           cp -r assets _site/assets
+          cp -r shared _site/shared
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

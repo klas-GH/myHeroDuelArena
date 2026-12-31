@@ -217,16 +217,15 @@ if (loaded.error === null) {
     "move markers use selected-move or preview-move class");
   assert(!moveMarker.classList.contains("army-blue"), "markers no longer reuse the army-* container classes");
 
-  /* --- TEST 6: the champion panel and the progression strip --- */
-  console.log("\n6. Runtime — champion panel and progression");
+  /* --- TEST 6: active ability chips and the progression strip --- */
+  console.log("\n6. Runtime — ability actions and progression");
 
-  const championPanel = doc.getElementById("champion-panel");
-  const abilityList = doc.getElementById("ability-list");
   const progLevel = doc.getElementById("prog-level");
   const progPoints = doc.getElementById("prog-points");
   const progXpText = doc.getElementById("prog-xp-text");
 
-  assert(championPanel.classList.contains("hidden") === true, "the champion panel stays hidden (removed from footer in v1.11)");
+  assert(doc.getElementById("champion-panel") === null, "the unused champion panel is removed from the DOM");
+  assert(doc.getElementById("brace-button") === null, "the duplicate hidden defence button is removed from the DOM");
   assert(progLevel.textContent === "1", "the progression strip shows the champion level");
   assert(progPoints.textContent === "1", "the progression strip shows the unspent ability points");
   assert(/XP/.test(progXpText.textContent), "the progression strip shows the experience target");
@@ -234,20 +233,20 @@ if (loaded.error === null) {
   const championElement = blue.children.find(c => c.classList.contains("champion"));
   championElement.dispatch("click");
 
-  /* v1.11: panel remains hidden; data still fills for unlock flow / tests */
-  assert(championPanel.classList.contains("hidden") === true, "selecting the champion keeps the panel hidden");
-  assert(abilityList.children.length === 3, `every champion ability is listed (${abilityList.children.length})`);
-  assert(abilityList.children.every(c => c.classList.contains("ability-row")), "ability rows are rendered");
-  assert(abilityList.children.filter(c => c.classList.contains("locked")).length === 2,
-    "abilities above the current level are shown as locked");
-  assert(abilityList.children.some(c => c.classList.contains("ready")), "an unlocked ability is shown as ready");
-  assert(/LEVEL/.test(doc.getElementById("champ-level").textContent), "champion level data is still written");
-  assert(/HP/.test(doc.getElementById("champ-stats").textContent), "champion stats data is still written");
-
-  /* The quick action buttons list the abilities the champion can use now. */
   const abilityActions = doc.getElementById("ability-actions");
-  /* Rally is disabled (v1.12.1); other abilities may still be locked at level 1. */
   assert(abilityActions !== null, "ability actions container exists");
+  assert(abilityActions.children.length === 0, "locked abilities are not shown as usable at level 1");
+
+  api.awardExperience(100, "smoke test", "smoke:unlock");
+  assert(progLevel.textContent === "2", "level-up refreshes the progression strip");
+  assert(abilityActions.children.length === 1 &&
+    /UNLOCK POWER STRIKE/.test(abilityActions.children[0].textContent),
+  "level-up exposes the eligible ability unlock in the active selection panel");
+  abilityActions.children[0].dispatch("click");
+  assert(api.getProgression().unlocked.includes("power_strike"),
+    "the active ability chip unlocks the selected champion's ability");
+  assert(/POWER STRIKE/.test(abilityActions.children[0].textContent),
+    "the unlocked ability becomes an action chip");
 
   /* --- TEST 8: end turn runs the AI without errors --- */
   console.log("\n8. Runtime — end turn and AI turn");
@@ -291,17 +290,14 @@ console.log("\n10. Stylesheet — class coverage");
 const css = fs.readFileSync(path.join(ROOT, "style.css"), "utf8");
 const requiredClasses = [
   "unit", "unit-silhouette", "unit-glyph", "unit-label", "unit-health", "health-fill",
-  "selection-ring", "move-indicator", "attack-indicator", "target-blue", "target-red",
+  "selection-ring", "move-indicator", "attack-indicator", "target-red",
   "turn-banner", "combat-log", "log-entry", "selection-info", "sel-label", "sel-name",
   "sel-stats", "health-bar", "action-hints", "battle-result", "victory", "defeat",
-  "rally-button", "end-turn-button", "terrain-cell", "terrain-grass",
+  "end-turn-button", "terrain-cell", "terrain-grass",
   "terrain-forest", "terrain-rock", "terrain-highground", "terrain-boulder",
   "progression-strip", "prog-xp-bar", "prog-xp-fill", "prog-level", "prog-points",
-  "champion-panel", "champ-level", "ability-list",
-  "ability-row", "ability-name", "ability-state", "ability-button", "level-up-banner",
-  "setup-panel", "setup-title", "setup-toggle", "setup-label", "setup-hint",
-  "difficulty-row", "difficulty-button", "map-row", "map-card", "map-name",
-  "map-tagline", "map-preview", "map-preview-cell", "battle-report", "report-head",
+  "ability-wrap", "ability-actions", "ability-button", "level-up-banner",
+  "difficulty-cycle-button", "turn-cycle-button", "battle-report", "report-head",
   "report-outcome", "report-map", "report-difficulty", "report-grid", "report-cell",
   "report-label", "report-value", "report-breakdown", "report-level",
   "spectating", "draw", "ai-turn-blue-active", "tournament-notice", "tournament-cup",

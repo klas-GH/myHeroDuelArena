@@ -1,26 +1,20 @@
 # Online tournament service (development)
 
-This Cloudflare Worker is the first server-side piece of online tournament
-support. It owns a single global eight-seat lobby, assigns monotonically
-increasing tournament IDs, allows a player to reclaim their seat with a
-browser-held 256-bit join token, and fills empty seats with CPU entrants after
-ten minutes.
+This Cloudflare Worker implements online tournament support. It owns a single
+global eight-seat lobby, assigns monotonically increasing tournament IDs, allows
+a player to reclaim their seat with a browser-held 256-bit join token, and fills
+empty seats with CPU entrants after ten minutes.
 
-The opening lobby is live, and match actions are now partially server-authoritative.
-The shared match module validates moves and attacks, applies deterministic seeded
+The Worker validates supported match actions, applies deterministic seeded
 damage, executes CPU turns, tracks two-clash match wins, and advances completed
-opening matches into semifinals and the final. The browser multiplayer panel can
-join/rejoin and display lobby and bracket status.
+matches through semifinals and the final. Its shared match module uses
+`shared/rules.js`; the Worker does not trust client-reported results.
 
-**Browser-versus-browser field rendering is not complete yet.** The full browser
-combat UI does not yet submit every existing action and synchronize the server
-unit state. Therefore this release should be considered development multiplayer,
-not a deployed public match service.
-
-The browser now uses `shared/rules.js` for movement reachability, attack
-legality, and base damage. That dependency-free module also runs in Node and is
-the shared rules core for the future server adjudicator; the Worker does not
-yet run matches or trust client-reported results.
+**The Worker is not deployed, and browser-versus-browser field rendering is
+incomplete.** The browser UI does not yet submit every existing action or
+synchronize the server unit state, so this is development multiplayer rather
+than a playable public service. The offline game remains independent of the
+Worker.
 
 ## Local checks
 
@@ -56,9 +50,10 @@ bracket solely from a browser-reported winner.
 2. Set `ALLOWED_ORIGINS` in `online/wrangler.toml` to the exact production
    GitHub Pages origin and any local development origin that is needed.
 3. From the repository root, run `wrangler deploy --config online/wrangler.toml`.
-4. Save the resulting Worker URL as the public API base URL in a later client
-   integration. The URL is public configuration; never put a Cloudflare API
-   token or other secret in the browser app or repository.
+4. Configure the resulting Worker URL in the client only after the remaining
+   match UI synchronization is implemented. The URL is public configuration;
+   never put a Cloudflare API token or other secret in the browser app or
+   repository.
 
 The Durable Object binding uses SQLite-backed storage. Its single named object
 is the serialization point for the global tournament and its persistent ID

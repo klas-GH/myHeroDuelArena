@@ -9,7 +9,9 @@ at higher difficulty. You can also hand both legions to the AI and watch.
 
 **Play it:** https://klas-gh.github.io/myHeroDuelArena/ (after the first deploy; see [Deploying](#deploying))
 
-No build step, no dependencies, no network calls: `index.html` is the app.
+No build step or package installation is needed. Solo and local matches run
+without network access; the optional online tournament panel needs a deployed
+and configured Cloudflare Worker.
 
 ## Run it locally
 
@@ -135,12 +137,12 @@ army has left: the stronger army wins, an even field is a draw.
 **The champion** is a big knight on an armoured warhorse, a stronger unit than the rest of the legion. It keeps the
 same rules as everyone else, and it carries two weapons: its own blow (20 ATK
 at arm's length) and a bow (16 ATK,
-reaching the whole field) for when it would rather fight from a distance. Its three abilities are unlocked by progression rather
-than by the battle:
+reaching the whole field) for when it would rather fight from a distance. Its
+two abilities are unlocked by progression rather than by the battle. Select
+your champion during a battle to unlock an eligible ability with an ability point:
 
 | Ability | Unlocks | Cost | Effect |
 | --- | --- | --- | --- |
-| Rally Allies | level 1 | ability allowance | Adjacent allies gain +3 ATK and +2 DEF for one round. |
 | Power Strike | level 2 | the attack action | A heavy melee blow that deals 8 extra damage. Two uses per battle. |
 | Guarding Aura | level 3 | the whole turn | The champion and adjacent allies gain +3 DEF for two rounds. |
 
@@ -148,8 +150,8 @@ than by the battle:
 legion lands (one point for every five points of damage, overkill excluded),
 for every defeated unit (15 to 60 depending on the kind, plus 40 more for the
 enemy champion) and 50 for winning. Every level grants one ability point, and
-levels 2 to 5 grant permanent HP, ATK and DEF bonuses. The `RESET` control in
-the progression strip clears the profile, but asks for a confirmation first.
+levels 2 to 5 grant permanent HP, ATK and DEF bonuses. Progression is stored
+per browser; there is no in-game reset control.
 
 **The report** at the end of a battle shows what the fight was worth: the
 rounds it lasted, the damage dealt and taken, the enemies felled, the friends
@@ -211,10 +213,11 @@ With "reduce motion" on, the motion stops and the information stays.
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | The page: selector, battlefield, panels and the embedded SVG unit symbols. |
+| `index.html` | The page: commander entry, battlefield, controls and embedded SVG unit symbols. |
 | `style.css` | All styling, including the responsive rules and the unit animations. |
 | `feel.js` | Sound (synthesized), the soundtrack, impact effects, announcements, hover cards, moods. Optional: the game runs without it. |
 | `game.js` | The whole game: rules, terrain, maps, difficulty, AI, rendering and persistence. |
+| `shared/rules.js` | Shared movement, attack and damage rules used by the browser and online Worker. |
 | `assets/troops/` | The ten troop pictures, one per kind of fighter and colour. |
 | `assets/scene/` | The scenery: backdrop, grass, the two strongholds, terrain, clouds. |
 | `generate_troop_art.py` | Draws the troop pictures (Pillow). `python generate_troop_art.py footman` redraws only that troop. |
@@ -231,27 +234,29 @@ With "reduce motion" on, the motion stops and the information stays.
 
 ## Tests
 
-The rule and DOM checks run on Node (22 or newer) without dependencies. The
-render suite additionally needs Microsoft Edge.
+The rule, DOM and Worker checks run on Node (22 or newer) without packages.
+The render suite additionally needs Microsoft Edge.
 
 ```
 node regression.js      # rules, terrain, maps, difficulty, progression, AI, round limit, spectator, charge, animation rule
 node smoke_quick.js     # DOM wiring, stylesheet contract, runtime flow, damage numbers
+node --test online/worker.test.mjs online/rules.test.mjs
 node verify_render.js   # real rendering and real mouse input in headless Edge
 node balance.js         # seeded balance measurement, JSON out
 ```
 
 `regression.js` and `smoke_quick.js` load the shipped `game.js` into a
 sandboxed DOM stub instead of re-implementing the rules, so a test cannot pass
-while the game disagrees. Every suite prints `=== Results: N passed, M failed ===`
-and exits non-zero on failure. Current counts: 1307 rule assertions and
-171 DOM assertions.
+while the game disagrees. The regression, smoke and render suites print `=== Results: N passed, M failed ===`
+and exit non-zero on failure. The current checked counts are 1295 rule
+assertions, 173 DOM assertions and 141 render assertions; the Node Worker/rules
+suite contains 13 tests.
 
 ## Deploying
 
 The game is static, so GitHub Pages hosts it as it is. The workflow in
-`.github/workflows/pages.yml` runs the two Node suites and, if they pass,
-publishes only the files the game needs. One-time setup: in the repository go to
+`.github/workflows/pages.yml` runs the rule, DOM, Worker and Edge render suites
+before publishing the files the game needs. One-time setup: in the repository go to
 **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
 After that every push to `main` redeploys.
 

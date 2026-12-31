@@ -1,5 +1,5 @@
 /* ==========================================================================
-   myHeroDuelArena v1.14.4 — SOLO AND LOCAL HUMAN DUELS
+   myHeroDuelArena v1.14.9 — PROGRESSION AND DEPLOY CLEANUP
    ==========================================================================
 
    SECTION GUIDE
@@ -46,7 +46,7 @@
 /* 1. APP CONFIG & CONSTANTS */
 
 const APP_NAME = "myHeroDuelArena";
-const APP_VERSION = "v1.14.8";
+const APP_VERSION = "v1.14.9";
 const DUEL_RULES = globalThis.MyHeroDuelRules;
 if (!DUEL_RULES) throw new Error("Shared duel rules must load before game.js.");
 
@@ -99,16 +99,16 @@ const STATE_ENDED = "ended";
  * armour still falls in a handful of blows.
  */
 const UNIT_STATS = {
-  archer:   { hp: 40, atk: 14, def: 4,  move: 2, range: 3, melee: false, armour: 0.15, special: null },
-  footman:  { hp: 60, atk: 12, def: 6,  move: 2, range: 1, melee: true,  armour: 0.20, special: null },
-  ballista: { hp: 54, atk: 18, def: 3,  move: 1, range: 4, melee: false, armour: 0.12, special: null },
-  chevalier:{ hp: 55, atk: 16, def: 5,  move: 3, range: 1, melee: true,  armour: 0.25, special: null },
-  champion: { hp: 90, atk: 20, def: 8,  move: 2, range: 1, melee: true,  armour: 0.30, special: "rally",
+  archer:   { hp: 40, atk: 14, def: 4,  move: 2, range: 3, melee: false, armour: 0.15 },
+  footman:  { hp: 60, atk: 12, def: 6,  move: 2, range: 1, melee: true,  armour: 0.20 },
+  ballista: { hp: 54, atk: 18, def: 3,  move: 1, range: 4, melee: false, armour: 0.12 },
+  chevalier:{ hp: 55, atk: 16, def: 5,  move: 3, range: 1, melee: true,  armour: 0.25 },
+  champion: { hp: 90, atk: 20, def: 8,  move: 2, range: 1, melee: true,  armour: 0.30,
               shot: { atk: 16 } }
 };
 
-/* 1.4 CHAMPION ABILITY SET — every champion owns the same three abilities. */
-const CHAMPION_ABILITIES = ["rally", "power_strike", "guarding_aura"];
+/* 1.4 CHAMPION ABILITY SET — every champion owns the same two abilities. */
+const CHAMPION_ABILITIES = ["power_strike", "guarding_aura"];
 
 /* 1.5 THE DEFENCE STAND
  *
@@ -414,21 +414,6 @@ function validateMap(map) {
  *   "turn"    — the whole turn; the champion may not move or attack.
  */
 const ABILITIES = {
-  rally: {
-    id: "rally",
-    name: "Rally Allies",
-    description: "Adjacent allies gain +3 ATK and +2 DEF for one round. Costs only the ability.",
-    type: "support",
-    radius: 1,
-    atkBonus: 3,
-    defBonus: 2,
-    duration: 1,
-    includeSelf: false,
-    actionCost: "ability",
-    usesPerBattle: 1,
-    unlockLevel: 1,
-    unlockCost: 0
-  },
   power_strike: {
     id: "power_strike",
     name: "Power Strike",
@@ -561,13 +546,12 @@ const AI_TUNING = {
   retreatPenalty: 8,          /* penalty for a pointless retreat         */
   oscillationPenalty: 10,     /* penalty for walking back where we came  */
   meleeAdvanceBonus: 4,       /* extra pull toward the enemy for melee   */
-  supportPerAlly: 16,         /* score per ally a support ability helps  */
-  supportMinimum: 2,          /* allies needed before a support is worth it */
+  guardMinimum: 2,            /* allies needed before a defensive aura is worth it */
   guardPerAlly: 12,           /* score per ally a defensive aura covers  */
   threatenedBonus: 8,         /* extra score for covering a threatened ally */
   offensiveAbilityBonus: 28,  /* score for a damaging champion ability   */
   offensiveAbilityDamage: 1.2,/* damage weight for the same              */
-  championAllyProximity: 5,  /* score per ally the champion can rally    */
+  championAllyProximity: 5,  /* score per ally reached by its guarding aura */
   championAllyRadius: 1,     /* how close the champion keeps its ranks    */
   lethalCredit: 18,          /* extra score for a blow that ends a unit    */
   dangerWeight: 0.35,        /* score per point of danger a target carries*/
@@ -882,7 +866,6 @@ const $selectedName = document.getElementById("selected-name");
 const $selectedStats = document.getElementById("selected-stats");
 const $selectedHealth = document.getElementById("selected-health");
 const $actionHints = document.getElementById("action-hints");
-const $braceButton = document.getElementById("brace-button");
 const $actionIcons = document.getElementById("action-icons");
 const $iconDefend = document.getElementById("icon-defend");
 const $iconMelee = document.getElementById("icon-melee");
@@ -909,11 +892,6 @@ const $progLevel = document.getElementById("prog-level");
 const $progXpFill = document.getElementById("prog-xp-fill");
 const $progXpText = document.getElementById("prog-xp-text");
 const $progPoints = document.getElementById("prog-points");
-
-const $championPanel = document.getElementById("champion-panel");
-const $champLevel = document.getElementById("champ-level");
-const $champStats = document.getElementById("champ-stats");
-const $abilityList = document.getElementById("ability-list");
 
 const $levelUpBanner = document.getElementById("level-up-banner");
 const $levelUpText = document.getElementById("level-up-text");
@@ -1228,7 +1206,6 @@ function createUnit(id, team, type) {
      * selection state and one logical cell. */
     footprint: type === "champion" ? 2 : 1,
     shot: stats.shot ? { atk: stats.shot.atk } : null,
-    special: stats.special,
     abilities: type === "champion" ? CHAMPION_ABILITIES.slice() : [],
     alive: true,
     defeated: false,
@@ -1457,7 +1434,7 @@ function expireTemporaryEffects() {
         kept.push(e);
       } else {
         const el = unitElements.get(unit.id);
-        if (el) el.classList.remove("rallied", "guarded");
+        if (el) el.classList.remove("guarded");
       }
     }
     unit.effects = kept;
@@ -2178,10 +2155,8 @@ function clearSelection() {
   $selectionInfo.classList.add("hidden");
   $abilityWrap.classList.add("hidden");
   $actionHints.textContent = "";
-  if ($braceButton) $braceButton.classList.add("hidden");
   if ($actionIcons) $actionIcons.classList.add("hidden");
   pendingAttackKind = null;
-  updateChampionPanel();
   /* After deselect, show the current human side's reachable cells. */
   if (battleActive && isHumanTurn()) {
     showPreviewMoveIndicators(humanTurnTeam());
@@ -2235,8 +2210,6 @@ function selectUnit(id) {
   $actionHints.textContent = hints.join(" · ");
 
   /* Legacy text brace button stays hidden; icons handle the actions. */
-  if ($braceButton) $braceButton.classList.add("hidden");
-
   updateActionIcons(unit);
 
   if (isHumanTurn() && unit.team === humanTurnTeam()) {
@@ -2245,7 +2218,6 @@ function selectUnit(id) {
     renderAbilityActions(unit);
   }
 
-  updateChampionPanel();
   updateBattleStatus();
 }
 
@@ -3475,7 +3447,7 @@ function applyAbilityEffect(unit, ability, target) {
       ally.effects.push(createEffect(ability.id, "def", ability.defBonus, ability.duration, unit.id));
     }
     const el = unitElements.get(ally.id);
-    if (el) el.classList.add(ability.type === "defensive" ? "guarded" : "rallied");
+    if (el) el.classList.add("guarded");
     affected++;
   }
 
@@ -3508,7 +3480,6 @@ function usePlayerAbility(abilityId, targetId) {
   clearSelection();
   updateBattleStatus();
   updateEndTurnButton();
-  updateChampionPanel();
   if (checkBattleEnd()) return true;
   /* An ability is the fighter's one action of the round. */
   maybeAutoEndTurnForTroopMode(unit);
@@ -3535,7 +3506,7 @@ function defaultProfile() {
     level: 1,
     xp: 0,
     abilityPoints: 1,
-    unlocked: ["rally"],
+    unlocked: [],
     battles: 0,
     wins: 0
   };
@@ -3570,8 +3541,6 @@ function sanitizeProfile(raw) {
 
   const unlocked = Array.isArray(raw.unlocked) ? raw.unlocked : [];
   const valid = unlocked.filter(id => typeof id === "string" && Object.prototype.hasOwnProperty.call(ABILITIES, id));
-  if (!valid.includes("rally")) valid.unshift("rally");
-
   return { version: PROFILE_VERSION, level, xp, abilityPoints, unlocked: valid, battles, wins };
 }
 
@@ -3685,7 +3654,6 @@ function unlockAbility(abilityId) {
   progression.unlocked.push(abilityId);
   saveChampionProgression();
   updateProgressionUI();
-  updateChampionPanel();
   logEvent(`Unlocked ${ability.name}.`, "level");
   return { ok: true };
 }
@@ -3695,7 +3663,6 @@ function resetChampionProgression() {
   awardedRewards.clear();
   saveChampionProgression();
   updateProgressionUI();
-  updateChampionPanel();
   logEvent("Champion progression reset.", "system");
   return progression;
 }
@@ -3773,7 +3740,6 @@ function startBattle(options) {
   updateTurnBanner();
   updateBattleStatus();
   updateProgressionUI();
-  updateChampionPanel();
 
   if (mode === "spectator") {
     spectatorTurnTeam = matchOpener;
@@ -4186,7 +4152,7 @@ function evaluateMoveAction(unit, cell, currentAttack, follow, standing) {
 
   /* The champion is a standard-bearer as much as a fighter, so it prefers a
    * cell that still reaches its own ranks. Without this the bow would let
-   * it wander off alone and leave the army it is meant to rally. */
+   * it wander off alone and leave the army its aura is meant to protect. */
   if (unit.type === "champion") {
     score += countAlliesNear(unit, cell, AI_TUNING.championAllyRadius) * AI_TUNING.championAllyProximity;
   }
@@ -4268,14 +4234,10 @@ function evaluateAbilityAction(unit, ability, target) {
   }
 
   const beneficiaries = countAbilityBeneficiaries(unit, ability);
-  if (beneficiaries < AI_TUNING.supportMinimum / profile.abilityDrive) return -1;
+  if (beneficiaries < AI_TUNING.guardMinimum / profile.abilityDrive) return -1;
 
-  let score = beneficiaries * (ability.type === "defensive"
-    ? AI_TUNING.guardPerAlly
-    : AI_TUNING.supportPerAlly) * profile.abilityDrive;
-  if (ability.type === "defensive") {
-    score += countThreatenedBeneficiaries(unit, ability) * AI_TUNING.threatenedBonus;
-  }
+  const score = beneficiaries * AI_TUNING.guardPerAlly * profile.abilityDrive +
+    countThreatenedBeneficiaries(unit, ability) * AI_TUNING.threatenedBonus;
   return score;
 }
 
@@ -4296,7 +4258,6 @@ function getLegalActions(unit) {
 
   if (unit.type === "champion") {
     for (const id of unit.abilities || []) {
-      if (id === "rally") continue;
       const ability = ABILITIES[id];
       if (!ability) continue;
       if (!isAbilityUnlocked(id)) continue;
@@ -5106,7 +5067,6 @@ function finalizeBattleResult(victory, outcome) {
    * tally, no level, no change to the saved profile. */
   if (battleMode === "spectator" || battleMode === "hotseat") {
     updateProgressionUI();
-    updateChampionPanel();
     renderBattleReport(outcome || (victory ? "victory" : "defeat"));
     return;
   }
@@ -5138,7 +5098,6 @@ function finalizeBattleResult(victory, outcome) {
 
   saveChampionProgression();
   updateProgressionUI();
-  updateChampionPanel();
   renderBattleReport(outcome || (victory ? "victory" : "defeat"));
 }
 
@@ -5317,7 +5276,6 @@ function finishDuel() {
     battleLedger.levelAfter = progression.level;
     saveChampionProgression();
     updateProgressionUI();
-    updateChampionPanel();
   }
 
   const score = duelScoreText();
@@ -5632,7 +5590,6 @@ function resetField(options) {
 
   $status.textContent = "THE ARMIES AWAIT YOUR COMMAND";
   updateProgressionUI();
-  updateChampionPanel();
   updateActionButtons();
 }
 
@@ -5915,110 +5872,53 @@ function updateProgressionUI() {
   if (!storageAvailable) {
     $progXpText.textContent += " · SESSION ONLY";
   }
-}
 
-/* 21.2 CHAMPION PANEL */
-
-function updateChampionPanel() {
-  /* v1.11: champion panel is removed from the footer UI. Keep the node
-   * updated for tests / ability unlock flow, but never show it. */
-  if ($championPanel) $championPanel.classList.add("hidden");
-  const champion = getPlayerChampion();
-  if (!champion) return;
-
-  if ($champLevel) $champLevel.textContent = `LEVEL ${progression.level}`;
-  if ($champStats) {
-    const bonus = getLevelBonuses(progression.level);
-    $champStats.textContent =
-      `HP ${champion.hp}/${champion.maxHp} · ATK ${champion.atk} · DEF ${champion.def}` +
-      (champion.shot ? ` · BOW ${champion.shot.atk} ATK · FIELD` : "") +
-      (bonus.hp || bonus.atk || bonus.def ? ` (base +${bonus.hp} HP +${bonus.atk} ATK +${bonus.def} DEF)` : "");
-  }
-  renderAbilityList(champion);
-}
-
-function renderAbilityList(champion) {
-  if (!$abilityList) return;
-  $abilityList.innerHTML = "";
-
-  for (const id of champion.abilities || []) {
-    const ability = ABILITIES[id];
-    if (!ability) continue;
-
-    const unlocked = isAbilityUnlocked(id);
-    const usesLeft = ability.usesPerBattle - getAbilityUses(champion, id);
-    const ready = unlocked && usesLeft > 0 &&
-      !(ability.actionCost === "attack" && champion.hasAttacked) &&
-      !(ability.actionCost === "turn" && (champion.hasAttacked || champion.hasMoved));
-
-    const row = document.createElement("div");
-    row.className = "ability-row" + (unlocked ? "" : " locked") + (ready ? " ready" : "");
-
-    const name = document.createElement("div");
-    name.className = "ability-name";
-    name.textContent = ability.name;
-    row.appendChild(name);
-
-    const desc = document.createElement("div");
-    desc.className = "ability-desc";
-    desc.textContent = ability.description;
-    row.appendChild(desc);
-
-    const state = document.createElement("div");
-    state.className = "ability-state";
-    if (!unlocked) {
-      state.textContent = progression.level < ability.unlockLevel
-        ? `LOCKED — LEVEL ${ability.unlockLevel}`
-        : `LOCKED — ${ability.unlockCost} POINT${ability.unlockCost === 1 ? "" : "S"}`;
-    } else if (usesLeft <= 0) {
-      state.textContent = "USED";
-    } else if (ready) {
-      state.textContent = "READY";
-    } else {
-      state.textContent = "UNAVAILABLE THIS TURN";
-    }
-    row.appendChild(state);
-
-    const button = document.createElement("button");
-    button.className = "ability-button";
-    button.type = "button";
-    if (!unlocked) {
-      button.textContent = `UNLOCK ${ability.unlockCost}`;
-      button.disabled = progression.level < ability.unlockLevel || progression.abilityPoints < ability.unlockCost;
-      button.addEventListener("click", () => {
-        const result = unlockAbility(id);
-        if (!result.ok) logEvent(`${ability.name}: ${result.reason}.`, "system");
-      });
-    } else {
-      button.textContent = "USE";
-      button.disabled = !ready;
-      button.addEventListener("click", () => onAbilityButtonClick(id));
-    }
-    row.appendChild(button);
-
-    $abilityList.appendChild(row);
-  }
+  const selected = selectedUnitId ? units.get(selectedUnitId) : null;
+  if (selected && selected.type === "champion") renderAbilityActions(selected);
 }
 
 /* The quick action buttons under the selection panel. */
 function renderAbilityActions(unit) {
-  if (!$abilityActions) return;
+  if (!$abilityActions || !$abilityWrap) return;
   $abilityActions.innerHTML = "";
-  const ready = getReadyAbilities(unit);
-  if (ready.length === 0) {
+  const readyIds = new Set(getReadyAbilities(unit).map(ability => ability.id));
+  let actionCount = 0;
+
+  for (const id of (unit && unit.abilities) || []) {
+    const ability = ABILITIES[id];
+    if (!ability) continue;
+
+    const unlocked = isAbilityUnlocked(id);
+    const canUnlock = !unlocked && progression.level >= ability.unlockLevel &&
+      progression.abilityPoints >= ability.unlockCost;
+    if (unlocked ? !readyIds.has(id) : !canUnlock) continue;
+
+    const button = document.createElement("button");
+    button.className = "ability-button";
+    button.type = "button";
+    button.title = unlocked
+      ? ability.description
+      : `Spend ${ability.unlockCost} ability point${ability.unlockCost === 1 ? "" : "s"} to unlock ${ability.name}.`;
+    button.textContent = unlocked
+      ? ability.name.toUpperCase()
+      : `UNLOCK ${ability.name.toUpperCase()}`;
+    button.addEventListener("click", () => {
+      if (unlocked) {
+        onAbilityButtonClick(id);
+        return;
+      }
+      const result = unlockAbility(id);
+      if (!result.ok) logEvent(`${ability.name}: ${result.reason}.`, "system");
+    });
+    $abilityActions.appendChild(button);
+    actionCount++;
+  }
+
+  if (actionCount === 0) {
     $abilityWrap.classList.add("hidden");
     return;
   }
   $abilityWrap.classList.remove("hidden");
-  for (const ability of ready) {
-    if (ability.id === "rally") continue;
-    const button = document.createElement("button");
-    button.className = "ability-button";
-    button.type = "button";
-    button.textContent = ability.name.toUpperCase();
-    button.addEventListener("click", () => onAbilityButtonClick(ability.id));
-    $abilityActions.appendChild(button);
-  }
 }
 
 function onAbilityButtonClick(abilityId) {
@@ -6073,10 +5973,6 @@ function showLevelUpBanner(level) {
   later(() => $levelUpBanner.classList.add("hidden"), 3200);
 }
 
-/* 21.3 RESET CONFIRMATION
- * The reset needs a second deliberate tap, and never fires in the middle of
- * an action.
- */
 /* 22. INDICATORS */
 
 function clearMoveIndicators() {
@@ -6591,19 +6487,6 @@ function initGame() {
 
   if ($turnCycle) {
     $turnCycle.addEventListener("click", cycleTurnMode);
-  }
-
-  if ($braceButton) {
-    $braceButton.addEventListener("click", () => {
-      if (!isHumanTurn() || gameState !== STATE_PLAYER_SELECTING) return;
-      const unit = selectedUnitId ? units.get(selectedUnitId) : null;
-      if (!unit || unit.team !== humanTurnTeam()) return;
-      if (!makeDefenceStand(unit)) return;
-      clearSelection();
-      updateBattleStatus();
-      updateEndTurnButton();
-      if (checkBattleEnd()) return;
-    });
   }
 
   /* Icon action bar: Shield / Sword / Bow */

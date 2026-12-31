@@ -152,7 +152,7 @@ section("3. Initial positions");
 
   const archers = blue.filter(u => u.type === "archer");
   assert(archers.every(a => a.col === champ.col), "the archers stand in the rear column");
-  assert(champ.col === 2, "champion holds the rear position with rally");
+  assert(champ.col === 2, "champion holds the rear position");
   assert(champ.footprint === 2, "the champion is drawn across two columns");
   assert(blue.filter(u => u.type === "champion").length === 1, "the champion is one unit, not two");
 
@@ -786,28 +786,16 @@ section("15. Opponent AI action legality");
   }
 }
 
-/* 16. CHAMPION SPECIAL ABILITY (RALLY) */
+/* 16. RETIRED RALLY ABILITY */
 
-section("16. Champion special ability (Rally)");
+section("16. Retired ability cleanup");
 
 {
   const { api } = startedGame();
   const champ = api.getPlayerChampion();
-  const ability = api.ABILITIES.rally;
-  assert(champ.special === "rally", "champion has the rally ability");
-  assert(ability.radius === 1, "rally radius is 1");
-
-  const before = blueUnits(api).filter(u => u.id !== champ.id &&
-    api.fieldDistance(champ, u) <= ability.radius).length;
-  assert(before >= 2, `rally can reach at least two allies (got ${before})`);
-
-  api.usePlayerAbility("rally", null);
-  const rallied = blueUnits(api).filter(u => api.getUnitAtkBonus(u) > 0);
-  assert(rallied.length >= 2, `rally inspired at least one ally, got ${rallied.length}`);
-  assert(rallied.some(u => api.getUnitAtkBonus(u) === ability.atkBonus), "an ally received the rally attack bonus");
-  assert(rallied.some(u => api.getUnitDefBonus(u) === ability.defBonus), "an ally received the rally defense bonus");
-  assert(api.getAbilityUses(champ, "rally") === 1, "champion ability marked as used");
-  assert(!api.canUseAbility(champ, ability, null), "rally cannot be used twice in one battle");
+  assert(!Object.prototype.hasOwnProperty.call(api.ABILITIES, "rally"),
+    "Rally Allies is no longer an available ability");
+  assert(!champ.abilities.includes("rally"), "new champions do not carry the retired ability");
 }
 
 /* 17. TEMPORARY BONUS EXPIRATION */
@@ -816,22 +804,25 @@ section("17. Temporary bonus expiration");
 
 {
   const { api } = startedGame();
-  const champ = api.getPlayerChampion();
-  api.usePlayerAbility("rally", null);
-  const ally = blueUnits(api).find(u => api.getUnitAtkBonus(u) > 0);
-  assert(!!ally, "an ally carries the rally bonus");
-  assert(ally.effects[0].turnsLeft > 0, "rally bonus has a duration");
-  assert(ally.effects[0].duration === 1, "the rally effect is configured for one round");
+  api.awardExperience(250, "test", "effects:guard");
+  api.unlockAbility("guarding_aura");
+  api.usePlayerAbility("guarding_aura", null);
+  const ally = blueUnits(api).find(u => api.getUnitDefBonus(u) > 0);
+  assert(!!ally, "an ally carries the guarding aura bonus");
+  assert(ally.effects[0].turnsLeft > 0, "the guarding aura bonus has a duration");
+  assert(ally.effects[0].duration === 2, "the guarding aura lasts two rounds");
+
+  api.expireTemporaryEffects();
+  assert(api.getUnitDefBonus(ally) > 0, "the aura remains after its first round");
 
   api.expireTemporaryEffects();
   assert(ally.effects.length === 0, "an expired effect is removed from the unit");
-  assert(api.getUnitAtkBonus(ally) === 0, "attack bonus removed when expired");
   assert(api.getUnitDefBonus(ally) === 0, "defense bonus removed when expired");
 }
 
-/* 18. RALLY BONUSES AFFECT DAMAGE */
+/* 18. TEMPORARY BONUSES AFFECT DAMAGE */
 
-section("18. Rally bonuses affect damage");
+section("18. Temporary bonuses affect damage");
 
 {
   const { api } = startedGame();
@@ -840,16 +831,16 @@ section("18. Rally bonuses affect damage");
   const defender = redUnits(api)[0];
   const plain = api.calculateDamage(attacker, defender);
 
-  defender.effects.push({ abilityId: "rally", stat: "atk", amount: 3, duration: 1, turnsLeft: 1, sourceId: champ.id });
-  attacker.effects.push({ abilityId: "rally", stat: "atk", amount: 3, duration: 1, turnsLeft: 1, sourceId: champ.id });
+  defender.effects.push({ abilityId: "test-attack", stat: "atk", amount: 3, duration: 1, turnsLeft: 1, sourceId: champ.id });
+  attacker.effects.push({ abilityId: "test-attack", stat: "atk", amount: 3, duration: 1, turnsLeft: 1, sourceId: champ.id });
   const buffed = api.calculateDamage(attacker, defender);
-  assert(buffed > plain, `rally attack bonus increases damage (${plain} -> ${buffed})`);
+  assert(buffed > plain, `an attack bonus increases damage (${plain} -> ${buffed})`);
 
   const defender2 = redUnits(api)[1];
   const before = api.calculateDamage(attacker, defender2);
-  defender2.effects.push({ abilityId: "rally", stat: "def", amount: 2, duration: 1, turnsLeft: 1, sourceId: champ.id });
+  defender2.effects.push({ abilityId: "test-defense", stat: "def", amount: 2, duration: 1, turnsLeft: 1, sourceId: champ.id });
   const after = api.calculateDamage(attacker, defender2);
-  assert(after < before, `rally defense bonus reduces incoming damage (${before} -> ${after})`);
+  assert(after < before, `a defense bonus reduces incoming damage (${before} -> ${after})`);
 }
 
 /* 19. VICTORY AND DEFEAT */
@@ -928,7 +919,8 @@ section("22. No actions after game over");
 
   const attacker = unitByType(api, TEAM_BLUE, "footman");
   const target = api.getUnit("red-0");
-  assert(!api.canUseAbility(api.getPlayerChampion(), api.ABILITIES.rally, null), "abilities are refused after the battle ends");
+  assert(!api.canUseAbility(api.getPlayerChampion(), api.ABILITIES.guarding_aura, null),
+    "abilities are refused after the battle ends");
   assert(api.getState().gameState === "ended", "battle is over");
   assert(!attacker || true, "no action can execute after the enemy army is wiped");
   assert(target.defeated === true, "the enemy army stays defeated");
@@ -1216,7 +1208,7 @@ section("30. Terrain defense modifiers affect damage");
 
   /* A temporary bonus and a terrain bonus are separate values. */
   const withBoth = (() => {
-    defender.effects.push({ abilityId: "rally", stat: "def", amount: 2, duration: 1, turnsLeft: 1, sourceId: "x" });
+    defender.effects.push({ abilityId: "test-defense", stat: "def", amount: 2, duration: 1, turnsLeft: 1, sourceId: "x" });
     return api.calculateDamage(attacker, defender);
   })();
   assert(withBoth <= covered, "a temporary defense bonus stacks on top of the terrain bonus");
@@ -1449,7 +1441,7 @@ section("35. Progression defaults");
   assert(p.level === 1, "a new profile starts at level 1");
   assert(p.xp === 0, "a new profile starts with zero experience");
   assert(p.abilityPoints === 1, "a new profile starts with one ability point");
-  assert(p.unlocked.includes("rally"), "the basic rally ability is available from the start");
+  assert(p.unlocked.length === 0, "a new profile has no retired abilities unlocked");
   assert(p.version === api.PROFILE_VERSION, "the profile carries a schema version");
 }
 
@@ -1500,8 +1492,8 @@ section("37. Invalid profile data handling");
 
   storage.setItem(key, JSON.stringify({ version: game.api.PROFILE_VERSION, level: 2, unlocked: ["not_an_ability", "rally"] }));
   game.api.loadChampionProgression();
-  assert(game.api.getProgression().unlocked.every(id => id in game.api.ABILITIES),
-    "unknown ability ids are dropped from a loaded profile");
+  assert(game.api.getProgression().unlocked.length === 0,
+    "unknown and retired ability ids are dropped from a loaded profile");
 
   storage.setItem(key, "null");
   game.api.loadChampionProgression();
@@ -1627,7 +1619,7 @@ section("43. Ability unlocking");
   api.awardExperience(150, "test", "unlock:2");
   const guard = api.unlockAbility("guarding_aura");
   assert(guard.ok === true, "the defensive ability unlocks at its level");
-  assert(api.getUnlockedAbilities().length === 3, "all three abilities can be unlocked");
+  assert(api.getUnlockedAbilities().length === 2, "both supported abilities can be unlocked");
 }
 
 /* 44. REMATCH PRESERVES PROGRESSION */
@@ -1660,7 +1652,7 @@ section("45. Resetting progression");
   assert(p.level === 1, "the reset returns the champion to level 1");
   assert(p.xp === 0, "the reset clears the experience");
   assert(p.abilityPoints === 1, "the reset restores the starting ability points");
-  assert(p.unlocked.length === 1 && p.unlocked[0] === "rally", "the reset restores the starting abilities");
+  assert(p.unlocked.length === 0, "the reset does not restore retired abilities");
   assert(api.getUnits().size === 14, "resetting progression does not disturb the battlefield");
 }
 
@@ -1671,8 +1663,10 @@ section("46. Ability framework");
 {
   const { api } = startedGame();
   const champ = api.getPlayerChampion();
-  assert(Object.keys(api.ABILITIES).length >= 3, "at least three abilities are defined");
-  for (const id of ["rally", "power_strike", "guarding_aura"]) {
+  assert(Object.keys(api.ABILITIES).length === 2, "only the two supported abilities are defined");
+  assert(!Object.prototype.hasOwnProperty.call(api.ABILITIES, "rally"),
+    "the retired rally ability is not available");
+  for (const id of ["power_strike", "guarding_aura"]) {
     const a = api.ABILITIES[id];
     assert(!!a, `ability ${id} exists`);
     assert(typeof a.name === "string" && a.name.length > 0, `ability ${id} has a display name`);
@@ -1724,17 +1718,18 @@ section("47. Ability validation");
 {
   const { api } = startedGame();
   const champ = api.getPlayerChampion();
-  const rally = api.ABILITIES.rally;
+  const aura = api.ABILITIES.guarding_aura;
+  api.awardExperience(250, "test", "validation:aura");
+  api.unlockAbility("guarding_aura");
 
-  assert(!api.canUseAbility(champ, rally, null) === false, "a ready ability passes validation");
-  champ.hasUsedSpecial = true;
-  champ.abilityUses.rally = api.ABILITIES.rally.usesPerBattle;
-  assert(!api.canUseAbility(champ, rally, null), "an exhausted ability is refused");
-  champ.abilityUses.rally = 0;
+  assert(api.canUseAbility(champ, aura, null), "a ready ability passes validation");
+  champ.abilityUses.guarding_aura = aura.usesPerBattle;
+  assert(!api.canUseAbility(champ, aura, null), "an exhausted ability is refused");
+  champ.abilityUses.guarding_aura = 0;
 
   champ.alive = false;
   champ.defeated = true;
-  assert(!api.canUseAbility(champ, rally, null), "a defeated champion cannot use abilities");
+  assert(!api.canUseAbility(champ, aura, null), "a defeated champion cannot use abilities");
   champ.alive = true;
   champ.defeated = false;
 
@@ -1835,7 +1830,7 @@ section("51. AI ability use");
   const champ = unitByType(api, TEAM_RED, "champion");
   const actions = api.getLegalActions(champ);
   const abilityActions = actions.filter(a => a.kind === "ability");
-  /* Rally is disabled (v1.12.1); other abilities may be locked at level 1. */
+  /* Abilities are available to the AI only when unlocked. */
   assert(Array.isArray(abilityActions), "the AI champion ability list is evaluated");
   assert(abilityActions.every(a => api.isAbilityUnlocked(a.ability.id)),
     "the AI only considers unlocked abilities");
@@ -4512,7 +4507,7 @@ section("115. AI vs AI runs at x2, and the interface for phones (v1.13.1)");
     "mobile commander choices fit side by side");
   assert(/@media \(max-height: 520px\) \{[\s\S]*?#arena \{[^}]*height: 100svh;[^}]*min-height: 0;[\s\S]*?\.landscape \{ min-height: 0; \}/.test(css),
     "short screens constrain the battlefield to the viewport");
-  for (const hidden of [".hud-turn", ".hud-log", ".hud-progression", ".sel-main", ".brace-button"]) {
+  for (const hidden of [".hud-turn", ".hud-log", ".hud-progression", ".sel-main"]) {
     assert(phone.includes(hidden), `${hidden} steps aside on a phone`);
   }
   assert(/body\.battle-on #mode-button/.test(phone), "during a battle the mode, turn and difficulty buttons step aside");

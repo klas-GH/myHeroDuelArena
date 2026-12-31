@@ -929,7 +929,6 @@ body {
   box-shadow: 0 0 6px rgba(248, 113, 113, 0.3);
 }
 
-.attack-indicator.target-blue,
 .attack-indicator.target-red {
   border-color: #f87171;
   background: rgba(248, 113, 113, 0.28);
@@ -1011,121 +1010,7 @@ body {
   line-height: 1.3;
 }
 
-/* 8.9 CHAMPION PANEL
- * Shown only while the player's champion is selected, so the battlefield
- * keeps as much room as possible on a phone. Inside the control bar it is a
- * single row of ability chips.
- */
-.champion-panel {
-  overflow-y: auto;
-  max-height: 100%;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 9px;
-  padding: 4px 8px;
-  border: 1px solid rgba(233, 198, 108, 0.3);
-  border-radius: 6px;
-  background: rgba(18, 34, 26, 0.5);
-  min-width: 0;
-  max-width: 100%;
-  flex-wrap: wrap;
-  box-sizing: border-box;
-}
-
-.champion-panel,
-.champion-panel.hidden {
-  /* v1.11: panel removed from the footer layout; keep node for test IDs only */
-  display: none !important;
-}
-
-.champ-head {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.champ-title {
-  font-size: 8px;
-  font-weight: bold;
-  letter-spacing: 1.5px;
-  color: #e9c66c;
-  white-space: nowrap;
-}
-
-.champ-level {
-  font-size: 8px;
-  letter-spacing: 1px;
-  color: #aab7a3;
-  white-space: nowrap;
-}
-
-.champ-stats {
-  font-size: 7px;
-  color: #aab7a3;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-
-.ability-list {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-width: 0;
-}
-
-.ability-row {
-  display: grid;
-  grid-template-columns: auto auto;
-  grid-template-areas:
-    "name button"
-    "state button";
-  align-items: center;
-  gap: 0 6px;
-  padding: 3px 5px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.2);
-}
-
-.ability-row.locked {
-  opacity: 0.62;
-}
-
-.ability-row.ready {
-  border-color: rgba(233, 198, 108, 0.5);
-}
-
-.ability-name {
-  grid-area: name;
-  font-size: 8px;
-  font-weight: bold;
-  color: #fff4d0;
-  white-space: nowrap;
-}
-
-/* The full description of an ability lives in the tooltip of its row: the
- * control bar has no room for a paragraph. */
-.ability-desc {
-  display: none;
-}
-
-.ability-state {
-  grid-area: state;
-  font-size: 7px;
-  letter-spacing: 0.5px;
-  color: #e9c66c;
-  white-space: nowrap;
-}
-
-.ability-row.locked .ability-state {
-  color: #f87171;
-}
-
 .ability-button {
-  grid-area: button;
   border: 1px solid #e9c66c;
   border-radius: 4px;
   background: linear-gradient(#b9944b, #75552a);
@@ -1631,31 +1516,6 @@ body {
   outline-offset: 1px;
 }
 
-/* Legacy text button kept for compatibility; hidden by default in v1.10. */
-.brace-button {
-  display: none;
-  margin-top: 3px;
-  border: 1px solid rgba(157, 190, 220, 0.5);
-  border-radius: 5px;
-  background: rgba(41, 60, 78, 0.8);
-  color: #cfe0f2;
-  padding: 4px 10px;
-  font-family: Georgia, serif;
-  font-size: 8px;
-  font-weight: bold;
-  letter-spacing: 1px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.brace-button:active {
-  transform: scale(0.97);
-}
-
-.brace-button.hidden {
-  display: none;
-}
-
 /* 8.5 ABILITY BUTTON */
 .ability-wrap {
   overflow-x: auto;
@@ -1668,28 +1528,6 @@ body {
 
 .ability-wrap.hidden {
   display: none;
-}
-
-.rally-button {
-  border: 2px solid #e9c66c;
-  border-radius: 6px;
-  background: linear-gradient(#b9944b, #75552a);
-  color: #fff4d0;
-  padding: 8px 16px;
-  font-family: Georgia, serif;
-  font-size: 11px;
-  font-weight: bold;
-  letter-spacing: 1px;
-  cursor: pointer;
-}
-
-.rally-button:active {
-  transform: scale(0.97);
-}
-
-.rally-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* 8.6 END TURN BUTTON */
@@ -2081,19 +1919,6 @@ body {
   animation: move-hop calc(0.4s * var(--tscale, 1)) ease-out both;
 }
 
-@keyframes rally-glow {
-  0%, 100% {
-    filter: drop-shadow(0 0 0 rgba(233, 198, 108, 0));
-  }
-  50% {
-    filter: drop-shadow(0 0 10px rgba(233, 198, 108, 0.8));
-  }
-}
-
-.unit.rallied .unit-art {
-  animation: rally-glow 1.5s ease-in-out infinite;
-}
-
 @keyframes guard-glow {
   0%, 100% {
     filter: drop-shadow(0 0 0 rgba(126, 186, 255, 0));
@@ -2161,7 +1986,6 @@ body {
   .unit.champion,
   .unit.damaged .unit-art,
   .unit.defeated .unit-art,
-  .unit.rallied .unit-art,
   .unit.guarded .unit-art,
   .ai-turn-active .unit.red:not(.moving, .windup, .attacking, .drawing, .shooting) .unit-art,
   .ai-turn-blue-active .unit.blue:not(.moving, .windup, .attacking, .drawing, .shooting) .unit-art {
@@ -2321,9 +2145,6 @@ body {
     border-bottom-width: 13px;
   }
 
-  .ability-desc {
-    display: none;
-  }
 }
 
 @media (max-width: 340px) {
@@ -2334,120 +2155,8 @@ body {
   }
 }
 /* ======================================================================
-   v1.5.0 — PRE-BATTLE SELECTOR, POST-BATTLE REPORT & SPECTATOR SHOW
+   POST-BATTLE REPORT & SPECTATOR SHOW
    ====================================================================== */
-
-/* 1. SETUP PANEL
- *
- * The selector is a drawer that opens above the control bar, so the whole
- * top of the screen belongs to the battlefield. It is drawn from the same
- * map data the engine plays on, so a card can never promise ground the
- * battlefield does not have.
- */
-.setup-panel {
-  position: absolute;
-  z-index: 6;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  padding: 8px 12px 10px;
-  background: linear-gradient(#1f2f24, #17251c);
-  border-top: 2px solid #806b3e;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  box-shadow: 0 -8px 18px rgba(0, 0, 0, 0.5);
-}
-
-/* The drawer is closed until the BATTLEFIELDS button opens it. When closed
- * only the header stays visible, so the selector keeps a small footprint
- * instead of eating the screen. */
-.setup-panel.collapsed .setup-block {
-  display: none;
-}
-
-/* The ground and the opponent are chosen between battles. During a fight
- * the selector is locked, so the field can never change under the units. */
-.setup-panel.locked .difficulty-button,
-.setup-panel.locked .map-card {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.setup-panel.locked .setup-title::after {
-  content: " — LOCKED DURING THE BATTLE";
-  color: #9fb08a;
-  letter-spacing: 1px;
-}
-
-.setup-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.setup-title {
-  font-size: 10px;
-  letter-spacing: 2px;
-  color: #e9c66c;
-}
-
-.setup-toggle {
-  padding: 3px 12px;
-  font-family: inherit;
-  font-size: 9px;
-  letter-spacing: 1px;
-  color: #d0d3b9;
-  background: #293c30;
-  border: 1px solid #806b3e;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.setup-block {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.setup-label {
-  font-size: 9px;
-  letter-spacing: 1px;
-  color: #9fb08a;
-  min-width: 74px;
-}
-
-.setup-hint {
-  font-size: 9px;
-  color: #b7bd9a;
-  font-style: italic;
-}
-
-/* 2. DIFFICULTY BUTTONS */
-.difficulty-row {
-  display: flex;
-  gap: 6px;
-}
-
-.difficulty-button {
-  padding: 5px 16px;
-  font-family: inherit;
-  font-size: 10px;
-  letter-spacing: 1px;
-  color: #d0d3b9;
-  background: #22332a;
-  border: 1px solid #4c6349;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.difficulty-button.selected {
-  color: #17251c;
-  background: #e9c66c;
-  border-color: #f0dc9c;
-  font-weight: bold;
-}
 
 /* 2.2 DIFFICULTY CYCLE
  *
@@ -2528,80 +2237,7 @@ body {
   transform: scale(0.97);
 }
 
-/* 3. MAP CARDS */
-.map-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.map-card {
-  flex: 1 1 160px;
-  max-width: 230px;
-  padding: 6px 8px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  align-items: flex-start;
-  font-family: inherit;
-  text-align: left;
-  color: #d0d3b9;
-  background: #22332a;
-  border: 1px solid #4c6349;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.map-card.selected {
-  border-color: #e9c66c;
-  background: #2b3d2f;
-  box-shadow: 0 0 0 1px rgba(233, 198, 108, 0.35);
-}
-
-.map-name {
-  font-size: 11px;
-  font-weight: bold;
-  letter-spacing: 0.5px;
-  color: #e9c66c;
-}
-
-.map-tagline {
-  font-size: 8px;
-  line-height: 1.35;
-  color: #a8b194;
-}
-
-/* The little picture of the ground. */
-.map-preview {
-  display: grid;
-  grid-template-rows: repeat(4, 6px);
-  grid-auto-flow: column;
-  grid-auto-columns: 6px;
-  gap: 1px;
-  margin-top: 3px;
-}
-
-.map-preview-cell {
-  display: block;
-  width: 6px;
-  height: 6px;
-  border-radius: 1px;
-}
-
-/* The preview carries the same terrain class names as the battlefield, but
- * without the drawn decorations — the colour is enough at this size. */
-.map-preview-cell::before,
-.map-preview-cell::after {
-  content: none;
-}
-
-.map-preview-cell.terrain-grass { background: #6c984c; }
-.map-preview-cell.terrain-forest { background: #2c5730; }
-.map-preview-cell.terrain-rock { background: #8d8b80; }
-.map-preview-cell.terrain-highground { background: #b9c06a; }
-.map-preview-cell.terrain-boulder { background: #4f4d45; }
-
-/* 4. POST-BATTLE REPORT
+/* POST-BATTLE REPORT
  *
  * The report is written from the battle ledger, so the numbers always match
  * the rewards that were actually paid out.
@@ -2697,35 +2333,6 @@ body {
 }
 
 @media (max-width: 560px) {
-  .setup-label {
-    min-width: 100%;
-  }
-
-  .setup-panel {
-    gap: 4px;
-    padding: 6px 8px 8px;
-  }
-
-  .map-card {
-    flex: 1 1 44%;
-    max-width: none;
-    padding: 5px 6px 6px;
-  }
-
-  .map-tagline {
-    display: none;
-  }
-
-  .map-preview {
-    grid-template-rows: repeat(4, 4px);
-    grid-auto-columns: 4px;
-  }
-
-  .map-preview-cell {
-    width: 4px;
-    height: 4px;
-  }
-
   .report-grid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -3054,7 +2661,6 @@ body {
   .hud-log,
   .hud-progression,
   .action-hints,
-  .brace-button,
   .turn-label,
   .difficulty-label {
     display: none !important;
