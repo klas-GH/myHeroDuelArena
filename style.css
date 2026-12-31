@@ -415,10 +415,20 @@ body {
 
 .army-blue .army-name {
   color: #c5e3ff;
+  background:
+    linear-gradient(135deg, rgba(167, 212, 255, 0.2), rgba(96, 165, 250, 0.1) 48%, transparent 76%),
+    linear-gradient(#35465b, #152234);
+  border-color: rgba(140, 193, 255, 0.82);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.62), inset 0 0 0 1px rgba(177, 214, 255, 0.2), inset 0 1px rgba(230, 244, 255, 0.22);
 }
 
 .army-red .army-name {
   color: #ffd0bd;
+  background:
+    linear-gradient(135deg, rgba(255, 196, 173, 0.2), rgba(248, 113, 113, 0.1) 48%, transparent 76%),
+    linear-gradient(#5b3b31, #2a1714);
+  border-color: rgba(255, 154, 132, 0.82);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.62), inset 0 0 0 1px rgba(255, 198, 173, 0.2), inset 0 1px rgba(255, 239, 230, 0.22);
 }
 
 /* 4.1 UNIT LAYERS — full field width, one cell per grid column
@@ -2951,8 +2961,8 @@ body {
   transition: transform 0.2s ease;
 }
 .commander:hover { transform: scale(1.06); }
-.commander-blue { left: 11.2%; --glow: rgba(110, 160, 255, 0.6); }
-.commander-red { right: 11.2%; --glow: rgba(255, 120, 100, 0.6); }
+.commander-blue { left: 11.2%; --glow: rgba(110, 160, 255, 0.6); --hp-glow: rgba(96, 165, 250, 0.4); }
+.commander-red { right: 11.2%; --glow: rgba(255, 120, 100, 0.6); --hp-glow: rgba(248, 113, 113, 0.4); }
 
 .commander-frame {
   position: relative;
@@ -2985,18 +2995,22 @@ body {
 }
 
 .commander-hp {
-  height: 6px;
-  margin-top: 3px;
-  background: #0d0b08;
-  border: 1px solid #3a2c14;
-  border-radius: 3px;
+  height: 8px;
+  margin-top: 4px;
+  padding: 1px;
+  background: linear-gradient(180deg, #080a08, #151910);
+  border: 1px solid rgba(233, 198, 108, 0.68);
+  border-radius: 999px;
   overflow: hidden;
+  box-shadow: inset 0 1px rgba(255, 244, 202, 0.12), 0 0 6px var(--hp-glow);
 }
 .commander-hp i {
   display: block;
   width: 100%;
   height: 100%;
   background: linear-gradient(90deg, #7fcf6a, #c8e05a);
+  border-radius: 999px;
+  box-shadow: 0 0 4px var(--hp-glow);
   transition: width 0.5s ease;
 }
 .commander.wounded .commander-hp i { background: linear-gradient(90deg, #d9603a, #f0a040); }
