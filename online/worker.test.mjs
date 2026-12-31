@@ -221,6 +221,22 @@ test("a player cannot submit actions for another participant", async () => {
   assert.equal(forged.status, 403);
 });
 
+test("a finished tournament never loses the next tournament ID", async () => {
+  const { registry, storage } = createRegistry();
+  await join(registry, 1);
+  const tournament = await storage.get("current-tournament");
+  tournament.status = "champion";
+  tournament.championId = tournament.players[0]?.id || null;
+  tournament.championName = "Champion";
+  await storage.put("current-tournament", tournament);
+
+  const next = await join(registry, 99, "Next Cup");
+  assert.equal(next.response.status, 200);
+  assert.equal(next.body.tournament.id, 2);
+  assert.equal(next.body.tournament.status, "waiting");
+  assert.equal(await storage.get("next-tournament-id"), 3);
+});
+
 test("CPU-filled opening matches can execute and close a bracket match", async () => {
   const { registry } = createRegistry();
   await join(registry, 1);

@@ -553,10 +553,17 @@ console.log("\n15. Runtime — the mode button and spectator battles");
   const endTurnButton = doc.getElementById("end-turn-button");
   const soloMode = doc.getElementById("mode-select-player");
   const hotseatMode = doc.getElementById("mode-select-hotseat");
+  const tournamentMode = doc.getElementById("mode-select-tournament");
+  const onlineMode = doc.getElementById("mode-select-online");
+  const onlinePanel = doc.getElementById("online-tournament-panel");
+  const matchStart = doc.getElementById("online-match-start");
+  const matchBrace = doc.getElementById("online-match-brace");
 
   assert(!!modeButton, "the mode button exists");
   assert(modeButton.textContent === "Hum vs CPU", "the mode button starts as Human vs CPU");
   assert(!!soloMode && !!hotseatMode, "the entry screen offers solo and local human modes");
+  assert(!!tournamentMode && !!onlineMode, "the entry screen offers local and online tournament choices");
+  assert(!!onlinePanel && !!matchStart && !!matchBrace, "the online tournament match controls exist");
   hotseatMode.dispatch("click");
   assert(modeButton.textContent === "Hum vs Hum", "the entry screen can choose local human-versus-human");
   assert(hotseatMode.classList.contains("chosen"), "the selected game mode is highlighted");

@@ -155,7 +155,8 @@ export class TournamentRegistry {
             return;
           }
         }
-      } else {
+      }
+      if (!tournament) {
         const id = Number(await transaction.get(NEXT_ID_KEY)) || 1;
         tournament = {
           id,
