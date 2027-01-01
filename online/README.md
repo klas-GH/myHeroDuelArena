@@ -1,6 +1,6 @@
 # Online tournament service (development)
 
-This Cloudflare Worker implements online tournament support. It owns a single
+This Cloudflare Worker prototype implements online tournament support. It owns a single
 global eight-seat lobby, assigns monotonically increasing tournament IDs, allows
 a player to reclaim their seat with a browser-held 256-bit join token, and fills
 empty seats with CPU entrants after ten minutes.
@@ -10,11 +10,11 @@ damage, executes CPU turns, tracks two-clash match wins, and advances completed
 matches through semifinals and the final. Its shared match module uses
 `shared/rules.js`; the Worker does not trust client-reported results.
 
-**The Worker is not deployed, and browser-versus-browser field rendering is
-incomplete.** The browser UI does not yet submit every existing action or
-synchronize the server unit state, so this is development multiplayer rather
-than a playable public service. The offline game remains independent of the
-Worker.
+**The Cloudflare account is set up, but no Worker is deployed/configured for
+the game, and browser-versus-browser field rendering is incomplete.** The
+browser UI does not yet submit every existing action or synchronize the server
+unit state, so this is development multiplayer rather than a playable public
+service. The offline game remains independent of the Worker.
 
 ## Local checks
 
@@ -49,8 +49,12 @@ bracket solely from a browser-reported winner.
    the service.
 2. Set `ALLOWED_ORIGINS` in `online/wrangler.toml` to the exact production
    GitHub Pages origin and any local development origin that is needed.
-3. From the repository root, run `wrangler deploy --config online/wrangler.toml`.
-4. Configure the resulting Worker URL in the client only after the remaining
+3. To create a branch Preview from the repository root, run
+   `wrangler preview --config online/wrangler.toml`. The `[previews]` settings
+   keep the Preview's Durable Object storage isolated from production.
+4. To deploy the Worker, run
+   `wrangler deploy --config online/wrangler.toml`.
+5. Configure the resulting Worker URL in the client only after the remaining
    match UI synchronization is implemented. The URL is public configuration;
    never put a Cloudflare API token or other secret in the browser app or
    repository.

@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest a focused improvement to the game or developer experience
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What player or developer need does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe the smallest useful version and any alternatives.
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Gameplay, accessibility or compatibility considerations
+      description: Include any expected effect on combat rules, saves, offline play or mobile use.

@@ -1,5 +1,7 @@
 # myHeroDuelArena
 
+**An atmospheric medieval tactical duel where every move matters.**
+
 A browser tactics duel. Two legions fight over a shared 10 × 4 field. Choose a
 solo match against the tactical AI or a local pass-and-play duel with a second
 human. In solo mode the crimson AI scores every legal action and plays sharper
@@ -7,11 +9,14 @@ at higher difficulty. You can also hand both legions to the AI and watch.
 
 ![myHeroDuelArena](docs/screenshot.png)
 
-**Play it:** https://klas-gh.github.io/myHeroDuelArena/ (after the first deploy; see [Deploying](#deploying))
+**[Play now](https://klas-gh.github.io/myHeroDuelArena/)** · [Beta testing](BETA_TESTING.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Report a bug](https://github.com/klas-GH/myHeroDuelArena/issues/new?template=bug_report.yml)
 
 No build step or package installation is needed. Solo and local matches run
-without network access; the optional online tournament panel needs a deployed
-and configured Cloudflare Worker.
+without network access. **Online modes are not ready for public matches yet**:
+the Cloudflare account is set up, but no Worker has been deployed/configured
+for the game and browser/server match synchronization is incomplete. See
+[online/README.md](online/README.md) for the current deployment and
+implementation status.
 
 ## Run it locally
 
@@ -25,7 +30,7 @@ On Windows, `startSrvLocal.bat` does the same and opens the browser.
 
 ## How to play
 
-1. Choose **Solo Skirmish** (Human vs CPU) or **Local Duel** (two humans, one device), then choose the Princess or Prince. Pick difficulty and turn mode (Party or Troop), then press **START**.
+1. Choose **Solo Skirmish**, **Quick Tutorial**, or **Local Duel** (two humans, one device), then choose the Princess or Prince. Pick difficulty and turn mode (Party or Troop), then press **START**. The optional tutorial takes about a minute to read and then opens a practice duel.
 2. Click a blue unit. Blue cells show where it can move, red units are what it can strike.
 3. Click a cell to move, or an enemy to attack. A fighter gets **one action** per turn: move, attack, or brace.
 4. Press **END TURN**. In Solo Skirmish the crimson AI answers; in Local Duel pass the device to the crimson player. Win two matches out of three to win the duel; local human matches do not grant champion XP.
@@ -39,7 +44,7 @@ As they advance, the AI winners are listed on the tournament screen.
 All sixteen entrants use the current mirrored seven-unit armies; their names
 distinguish bracket slots, not different stat profiles.
 
-`quick_Guide.txt` has the same in a printable form. The footer mode button cycles
+[`quick_Guide.txt`](quick_Guide.txt) has the controls in a printable form. The footer mode button cycles
 between Human vs CPU, local Human vs Human, and AI exhibition.
 
 ## The troops
@@ -213,7 +218,7 @@ With "reduce motion" on, the motion stops and the information stays.
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | The page: commander entry, battlefield, controls and embedded SVG unit symbols. |
+| `index.html` | The page: commander entry, optional quick tutorial, battlefield, controls and embedded SVG unit symbols. |
 | `style.css` | All styling, including the responsive rules and the unit animations. |
 | `feel.js` | Sound (synthesized), the soundtrack, impact effects, announcements, hover cards, moods. Optional: the game runs without it. |
 | `game.js` | The whole game: rules, terrain, maps, difficulty, AI, rendering and persistence. |
@@ -229,6 +234,12 @@ With "reduce motion" on, the motion stops and the information stays.
 | `verify_render.js` | Render suite; drives the real page in headless Edge. |
 | `balance.js` | Balance harness; plays seeded battles headlessly and reports the results. |
 | `balance-*.json` | Saved balance measurements (see the changelog for which version each is from). |
+| `docs/screenshot.png` | Actual gameplay screenshot used in this README. |
+| `docs/social-preview.png` | 1200 × 630 repository social preview composed from the checked-in gameplay screenshot. |
+| `docs/LAUNCH_ANNOUNCEMENTS.md` | Accurate community, beta and developer introduction drafts. |
+| `CONTRIBUTING.md`, `BETA_TESTING.md` | Contributor setup and player beta feedback guide. |
+| `ROADMAP.md`, `CODE_OF_CONDUCT.md` | Priorities, known boundaries and community standards. |
+| `.github/ISSUE_TEMPLATE/` | Bug report and feature request forms. |
 | `CHANGELOG.md` | Every release, newest first. |
 | `.github/workflows/pages.yml` | Runs the tests, then deploys to GitHub Pages. |
 
@@ -248,9 +259,27 @@ node balance.js         # seeded balance measurement, JSON out
 `regression.js` and `smoke_quick.js` load the shipped `game.js` into a
 sandboxed DOM stub instead of re-implementing the rules, so a test cannot pass
 while the game disagrees. The regression, smoke and render suites print `=== Results: N passed, M failed ===`
-and exit non-zero on failure. The current checked counts are 1295 rule
-assertions, 177 DOM assertions and 141 render assertions; the Node Worker/rules
+and exit non-zero on failure. The latest verified counts are 1295 rule
+assertions, 177 DOM assertions and 155 render assertions; the Node Worker/rules
 suite contains 13 tests.
+
+## Contributing and beta testing
+
+This is a small, dependency-free browser game. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) for the project layout and local checks.
+Players can help by trying the scenarios in [BETA_TESTING.md](BETA_TESTING.md)
+and reporting reproducible results. Planned work and known boundaries are in
+[ROADMAP.md](ROADMAP.md).
+
+**Play it. Challenge it. Break it. Help us make it better!**
+
+## Community launch copy
+
+Ready-to-adapt project and beta invitations are collected in
+[docs/LAUNCH_ANNOUNCEMENTS.md](docs/LAUNCH_ANNOUNCEMENTS.md). The actual-game
+[social preview](docs/social-preview.png) is available for the repository's
+Social preview setting. The copy describes current capabilities honestly;
+online multiplayer is still a work in progress.
 
 ## Deploying
 

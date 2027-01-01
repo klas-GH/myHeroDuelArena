@@ -233,6 +233,9 @@ async function main() {
     "--headless=new",
     "--disable-gpu",
     "--no-sandbox",
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-background-timer-throttling",
     "--remote-debugging-port=" + port,
     "--user-data-dir=" + profile,
     "--window-size=1280,900",
@@ -266,24 +269,155 @@ async function main() {
       features: [{ name: "prefers-reduced-motion", value: "no-preference" }]
     });
     await new Promise(r => setTimeout(r, 1500));
-
     console.log("\n1. Rendering — silhouettes resolve to real SVG geometry");
 
     /* The troops walk onto the field when the page opens. A measurement
      * taken in the middle of that entrance catches a troop that is still
      * gliding in, so the checks wait for the army to take its place. */
-    const settled = await cdp.evaluate(`(async () => {
-      const wait = ms => new Promise(r => setTimeout(r, ms));
-      for (let i = 0; i < 60; i++) {
-        const walking = [...document.querySelectorAll('.unit')].some(u =>
-          u.getAnimations().some(a => a.animationName === 'arrive' && a.playState === 'running'));
-        if (!walking) return { ok: true, waited: i * 100 };
-        await wait(100);
+    let settled = { ok: false, waited: 0, unitCount: 0, active: [] };
+    for (let attempt = 0; attempt < 120; attempt++) {
+      try {
+        settled = await cdp.evaluate(`(() => {
+          const units = [...document.querySelectorAll('.unit')];
+          const active = units.flatMap(u =>
+            u.getAnimations().filter(a => a.animationName === 'arrive' && a.playState === 'running')
+              .map(a => ({ unit: u.id, currentTime: a.currentTime, duration: a.effect.getComputedTiming().duration })));
+          return {
+            ok: !!window.MyHeroDuelArena && units.length === 14 && active.length === 0,
+            unitCount: units.length,
+            active,
+            readyState: document.readyState
+          };
+        })()`);
+        settled.waited = attempt * 100;
+        if (settled.ok) break;
+      } catch (error) {
+        if (!/Execution context was destroyed/.test(String(error))) throw error;
       }
-      return { ok: false, waited: 6000 };
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert(settled.ok === true,
+      `the game and army finished loading (${settled.waited}ms, ${settled.unitCount} units${settled.active.length ? `; still moving: ${JSON.stringify(settled.active)}` : ""})`);
+
+    console.log("\n0. Accessibility — commander entry focus and keyboard boundaries");
+
+    const dialogFocus = await cdp.evaluate(`(() => {
+      const api = window.MyHeroDuelArena;
+      const intro = document.getElementById('intro');
+      api.showIntro();
+      const firstOnOpen = document.activeElement.id;
+      const shiftTab = new KeyboardEvent('keydown', {
+        key: 'Tab', shiftKey: true, bubbles: true, cancelable: true
+      });
+      document.dispatchEvent(shiftTab);
+      const wrappedBackward = document.activeElement.closest('.intro-card') &&
+        document.activeElement.closest('.intro-card').dataset.commander;
+      const tab = new KeyboardEvent('keydown', {
+        key: 'Tab', bubbles: true, cancelable: true
+      });
+      document.dispatchEvent(tab);
+      const wrappedForward = document.activeElement.id;
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: '1', bubbles: true, cancelable: true
+      }));
+      const focusAfterClose = document.activeElement.id;
+      window.scrollTo(0, 0);
+      return {
+        labelledBy: intro.getAttribute('aria-labelledby'),
+        firstOnOpen,
+        backwardPrevented: shiftTab.defaultPrevented,
+        wrappedBackward,
+        forwardPrevented: tab.defaultPrevented,
+        wrappedForward,
+        closed: intro.classList.contains('hidden'),
+        focusAfterClose
+      };
     })()`);
 
-    assert(settled.ok === true, `the army finished taking its place on the field (${settled.waited}ms)`);
+    assert(dialogFocus.labelledBy === "intro-title", "the entry dialog has a programmatic heading");
+    assert(dialogFocus.firstOnOpen === "mode-select-player", `opening the dialog moves focus inside it (${dialogFocus.firstOnOpen})`);
+    assert(dialogFocus.backwardPrevented && dialogFocus.wrappedBackward === "prince",
+      "Shift+Tab wraps from the first entry control to the last visible choice");
+    assert(dialogFocus.forwardPrevented && dialogFocus.wrappedForward === "mode-select-player",
+      "Tab wraps from the last visible choice to the first entry control");
+    assert(dialogFocus.closed && dialogFocus.focusAfterClose === "end-turn-button",
+      "choosing a commander closes the dialog and returns focus to START");
+
+    const tutorialFlow = await cdp.evaluate(`(() => {
+      const api = window.MyHeroDuelArena;
+      const intro = document.getElementById('intro');
+      api.showIntro();
+      document.getElementById('mode-select-tutorial').click();
+      document.querySelector('.intro-card[data-commander="prince"]').click();
+      const dialog = document.getElementById('quick-tutorial');
+      const initial = {
+        visible: !dialog.classList.contains('hidden'),
+        focus: document.activeElement.id,
+        step: document.getElementById('tutorial-progress').textContent,
+        heading: document.getElementById('tutorial-title').textContent,
+        instruction: document.getElementById('tutorial-text').textContent
+      };
+      document.getElementById('tutorial-next').click();
+      const secondStep = document.getElementById('tutorial-progress').textContent;
+      document.getElementById('tutorial-next').click();
+      const lastStep = document.getElementById('tutorial-progress').textContent;
+      const wrapped = new KeyboardEvent('keydown', {
+        key: 'Tab', shiftKey: true, bubbles: true, cancelable: true
+      });
+      document.dispatchEvent(wrapped);
+      const focusWrapped = document.activeElement.id;
+      const focusStayedInside = dialog.contains(document.activeElement);
+      document.getElementById('tutorial-next').click();
+      const state = api.getState();
+      const afterPractice = {
+        tutorialHidden: dialog.classList.contains('hidden'),
+        introHidden: intro.classList.contains('hidden'),
+        battleActive: state.battleActive,
+        battleMode: state.battleMode
+      };
+      api.resetBattle();
+      window.scrollTo(0, 0);
+      return {
+        labelledBy: dialog.getAttribute('aria-labelledby'),
+        initial,
+        secondStep,
+        lastStep,
+        tabPrevented: wrapped.defaultPrevented,
+        focusWrapped,
+        focusStayedInside,
+        firstInstruction: initial.instruction,
+        afterPractice,
+        cleanedUp: !api.getState().battleActive
+      };
+    })()`);
+
+    assert(tutorialFlow.labelledBy === "tutorial-title", "the quick tutorial dialog has an accessible heading");
+    assert(tutorialFlow.initial.visible && tutorialFlow.initial.focus === "tutorial-close" &&
+      tutorialFlow.initial.step === "1 / 3",
+      "choosing Quick Tutorial opens the first short instruction and focuses its controls");
+    assert(/movement markers/.test(tutorialFlow.firstInstruction),
+      "the first instruction explains selecting a troop and movement feedback");
+    assert(tutorialFlow.secondStep === "2 / 3" && tutorialFlow.lastStep === "3 / 3",
+      "the tutorial advances through its three concise steps");
+    assert(tutorialFlow.tabPrevented && tutorialFlow.focusStayedInside &&
+      tutorialFlow.focusWrapped === "tutorial-next",
+      "keyboard focus stays inside the tutorial dialog");
+    assert(tutorialFlow.afterPractice.tutorialHidden && tutorialFlow.afterPractice.introHidden &&
+      tutorialFlow.afterPractice.battleActive && tutorialFlow.afterPractice.battleMode === "player",
+      "START PRACTICE closes the tutorial and starts an ordinary solo battle");
+    assert(tutorialFlow.cleanedUp, "the browser tutorial verification resets its practice battle");
+
+    const tutorialResetSettled = await cdp.evaluate(`(async () => {
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const units = [...document.querySelectorAll('.unit')];
+        const entering = units.some(unit => unit.getAnimations().some(animation =>
+          animation.animationName === 'arrive' && animation.playState === 'running'));
+        if (units.length === 14 && !entering) return true;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return false;
+    })()`);
+    assert(tutorialResetSettled, "the practice battle reset finishes its entrance animation before layout checks");
 
     const glyph = await cdp.evaluate(`(() => {
       const sil = document.querySelector('.unit-silhouette');
@@ -816,6 +950,21 @@ async function main() {
             const r = el.getBoundingClientRect();
             return { id: el.id, right: r.right, width: r.width, visible: r.width > 0 };
           });
+        const bodyWasBattleOn = document.body.classList.contains('battle-on');
+        document.body.classList.remove('battle-on');
+        const touchTargets = ['end-turn-button', 'turn-cycle', 'difficulty-cycle', 'mode-button', 'tournament-button']
+          .map(id => document.getElementById(id))
+          .filter(Boolean)
+          .filter(el => el.getClientRects().length > 0)
+          .map(el => ({ id: el.id, height: el.getBoundingClientRect().height }));
+        if (bodyWasBattleOn) document.body.classList.add('battle-on');
+        const intro = document.getElementById('intro');
+        const introWasHidden = intro.classList.contains('hidden');
+        intro.classList.remove('hidden');
+        const entryTargets = [...intro.querySelectorAll('.intro-mode')]
+          .map(el => ({ id: el.id, height: el.getBoundingClientRect().height }));
+        const entryOverflows = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+        if (introWasHidden) intro.classList.add('hidden');
         return {
           fieldWidth: fr.width,
           fieldLeft: fr.left,
@@ -824,6 +973,9 @@ async function main() {
           docScrollWidth: document.documentElement.scrollWidth,
           docClientWidth: document.documentElement.clientWidth,
           controls,
+          touchTargets,
+          entryTargets,
+          entryOverflows,
           unitCount: units.length,
           /* The anchor of a troop has to stay on the field. */
           unitsInsideField: units.every(u => {
@@ -904,6 +1056,13 @@ async function main() {
         `[${vp.name}] every troop picture stays inside the battlefield (${JSON.stringify(layout.pictureOffenders)})`);
       assert(layout.docScrollWidth <= layout.docClientWidth + 1,
         `[${vp.name}] the page does not scroll sideways (${layout.docScrollWidth} > ${layout.docClientWidth})`);
+      if (vp.width <= 900) {
+        assert(layout.touchTargets.every(target => target.height >= 44),
+          `[${vp.name}] primary controls meet the 44px touch target (${JSON.stringify(layout.touchTargets)})`);
+        assert(layout.entryTargets.every(target => target.height >= 44),
+          `[${vp.name}] entry-mode choices meet the 44px touch target (${JSON.stringify(layout.entryTargets)})`);
+        assert(layout.entryOverflows === false, `[${vp.name}] the entry screen has no horizontal overflow`);
+      }
       assert(layout.controls.filter(c => c.visible).every(c => c.right <= layout.docClientWidth + 1),
         `[${vp.name}] the visible controls fit the viewport (${JSON.stringify(layout.controls)})`);
       assert(layout.smallestUnit >= 20,

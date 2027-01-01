@@ -1663,6 +1663,24 @@ const COMMANDERS = {
 };
 let commander = "princess";
 let commanderChosenBefore = false; /* the "last choice" badge only means something once there is one */
+let introReturnFocus = null;
+let tutorialPending = false;
+let tutorialActive = false;
+let tutorialStep = 0;
+const TUTORIAL_STEPS = [
+  {
+    title: "1. Choose a blue fighter",
+    text: "Press START, then click one of the blue troops. Blue movement markers show where it can go."
+  },
+  {
+    title: "2. Move or strike",
+    text: "Click a blue marker to move, or choose your weapon and click a red target in range."
+  },
+  {
+    title: "3. Finish the turn",
+    text: "You may brace instead of moving or striking. When your plan is set, press END TURN."
+  }
+];
 
 function otherCommander(kind) {
   return kind === "princess" ? "prince" : "princess";
@@ -1709,7 +1727,13 @@ function setCommander(kind) {
 
 function hideIntro() {
   const intro = document.getElementById ? document.getElementById("intro") : null;
-  if (intro && intro.classList) intro.classList.add("hidden");
+  if (!intro || !intro.classList) return;
+  intro.classList.add("hidden");
+  const returnTarget = introReturnFocus && introReturnFocus.isConnected
+    ? introReturnFocus
+    : document.getElementById("end-turn-button");
+  introReturnFocus = null;
+  if (returnTarget && returnTarget.focus) returnTarget.focus();
 }
 
 function updateTournamentBattlefieldVisibility() {
@@ -2041,6 +2065,13 @@ function updateTournamentUI() {
 function showIntro() {
   const intro = document.getElementById ? document.getElementById("intro") : null;
   if (!intro || !intro.classList) return;
+  const wasHidden = intro.classList.contains("hidden");
+  if (wasHidden) {
+    const active = document.activeElement;
+    introReturnFocus = active && active !== document.body && active.focus && !intro.contains(active)
+      ? active
+      : null;
+  }
   updateTournamentUI();
   intro.classList.remove("hidden");
   updateIntroModeChoices();
@@ -2049,6 +2080,23 @@ function showIntro() {
       card.classList.toggle("chosen", commanderChosenBefore && card.getAttribute("data-commander") === commander);
     }
   }
+  if (wasHidden) {
+    const firstChoice = document.getElementById("mode-select-player");
+    if (firstChoice && firstChoice.focus) firstChoice.focus();
+  }
+}
+
+function getFocusableElements(container) {
+  if (!container || !container.querySelectorAll) return [];
+  return Array.from(container.querySelectorAll("button, input, select, textarea, a[href], [tabindex]"))
+    .filter(element => {
+      if (element.disabled || element.tabIndex < 0 || !element.getClientRects().length) return false;
+      for (let parent = element; parent && parent !== container; parent = parent.parentElement) {
+        if (parent.classList && parent.classList.contains("hidden")) return false;
+        if (parent.getAttribute && parent.getAttribute("aria-hidden") === "true") return false;
+      }
+      return true;
+    });
 }
 
 function updateIntroModeChoices() {
@@ -2057,8 +2105,10 @@ function updateIntroModeChoices() {
   const tournamentChoice = document.getElementById ? document.getElementById("mode-select-tournament") : null;
   const onlineChoice = document.getElementById ? document.getElementById("mode-select-online") : null;
   const skirmishChoice = document.getElementById ? document.getElementById("mode-select-skirmish") : null;
-  if (solo && solo.classList) solo.classList.toggle("chosen", battleMode === "player");
+  const tutorialChoice = document.getElementById ? document.getElementById("mode-select-tutorial") : null;
+  if (solo && solo.classList) solo.classList.toggle("chosen", battleMode === "player" && !tutorialPending);
   if (hotseat && hotseat.classList) hotseat.classList.toggle("chosen", battleMode === "hotseat");
+  if (tutorialChoice && tutorialChoice.classList) tutorialChoice.classList.toggle("chosen", tutorialPending);
   if (tournamentChoice && tournamentChoice.classList) tournamentChoice.classList.toggle("chosen", tournament.active);
   if (onlineChoice && onlineChoice.classList) onlineChoice.classList.toggle("chosen", !!onlineTournament);
   if (skirmishChoice && skirmishChoice.classList) skirmishChoice.classList.toggle("chosen", onlineModeType === "skirmish");
@@ -2068,6 +2118,44 @@ function chooseCommander(kind) {
   if (!setCommander(kind)) return;
   fxSfx("horn_player");
   hideIntro();
+  if (tutorialPending) {
+    tutorialPending = false;
+    openTutorial();
+  }
+}
+
+function openTutorial() {
+  const panel = document.getElementById("quick-tutorial");
+  if (!panel) return;
+  tutorialActive = true;
+  tutorialStep = 0;
+  panel.classList.remove("hidden");
+  updateTutorialPanel();
+  const close = document.getElementById("tutorial-close");
+  if (close && close.focus) close.focus();
+}
+
+function updateTutorialPanel() {
+  const panel = document.getElementById("quick-tutorial");
+  if (!panel) return;
+  const step = TUTORIAL_STEPS[tutorialStep];
+  const title = document.getElementById("tutorial-title");
+  const text = document.getElementById("tutorial-text");
+  const progress = document.getElementById("tutorial-progress");
+  const next = document.getElementById("tutorial-next");
+  if (title) title.textContent = step.title;
+  if (text) text.textContent = step.text;
+  if (progress) progress.textContent = `${tutorialStep + 1} / ${TUTORIAL_STEPS.length}`;
+  if (next) next.textContent = tutorialStep === TUTORIAL_STEPS.length - 1 ? "START PRACTICE" : "NEXT";
+}
+
+function closeTutorial(startPractice) {
+  tutorialActive = false;
+  const panel = document.getElementById("quick-tutorial");
+  if (panel) panel.classList.add("hidden");
+  const start = document.getElementById("end-turn-button");
+  if (start && start.focus) start.focus();
+  if (startPractice) onStartEndButtonClick();
 }
 
 function initIntro() {
@@ -2083,11 +2171,19 @@ function initIntro() {
     card.addEventListener("click", () => chooseCommander(card.getAttribute("data-commander")));
     card.addEventListener("mouseenter", () => fxSfx("select"));
   }
-  for (const id of ["mode-select-player", "mode-select-hotseat", "mode-select-tournament", "mode-select-online", "mode-select-skirmish"]) {
+  for (const id of ["mode-select-player", "mode-select-tutorial", "mode-select-hotseat", "mode-select-tournament", "mode-select-online", "mode-select-skirmish"]) {
     const button = document.getElementById(id);
     if (!button) continue;
     button.addEventListener("click", () => {
       if (battleActive || tournament.active || (duel.active && !duel.finished)) return;
+      tutorialPending = id === "mode-select-tutorial";
+      if (id === "mode-select-tutorial") {
+        setBattleMode("player");
+        updateActionButtons();
+        updateIntroModeChoices();
+        fxSfx("select");
+        return;
+      }
       if (id === "mode-select-tournament") {
         setBattleMode("player");
         randomizeLiveSeed();
@@ -2119,8 +2215,48 @@ function initIntro() {
       fxSfx("select");
     });
   }
+  const tutorialNext = document.getElementById("tutorial-next");
+  const tutorialClose = document.getElementById("tutorial-close");
+  if (tutorialNext) {
+    tutorialNext.addEventListener("click", () => {
+      if (tutorialStep >= TUTORIAL_STEPS.length - 1) {
+        closeTutorial(true);
+        return;
+      }
+      tutorialStep++;
+      updateTutorialPanel();
+    });
+  }
+  if (tutorialClose) tutorialClose.addEventListener("click", () => closeTutorial(false));
   document.addEventListener("keydown", (e) => {
-    if (intro.classList.contains("hidden")) return;
+    const tutorial = document.getElementById("quick-tutorial");
+    const modal = tutorialActive && tutorial && !tutorial.classList.contains("hidden")
+      ? tutorial
+      : !intro.classList.contains("hidden") ? intro : null;
+    if (!modal) return;
+    if (tutorialActive && modal === tutorial && e.key === "Escape") {
+      e.preventDefault();
+      closeTutorial(false);
+      return;
+    }
+    if (e.key === "Tab") {
+      const focusable = getFocusableElements(modal);
+      if (!focusable.length) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+        e.preventDefault();
+        first.focus();
+      }
+      return;
+    }
+    if (modal === tutorial) return;
     if (e.key === "1") chooseCommander("princess");
     else if (e.key === "2") chooseCommander("prince");
   });
@@ -6517,6 +6653,8 @@ function initGame() {
 function handleGlobalKey(e) {
   const intro = typeof document !== "undefined" && document.getElementById ? document.getElementById("intro") : null;
   if (intro && intro.classList && !intro.classList.contains("hidden")) return;
+  const tutorial = typeof document !== "undefined" && document.getElementById ? document.getElementById("quick-tutorial") : null;
+  if (tutorialActive && tutorial && !tutorial.classList.contains("hidden")) return;
   if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || "")) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "Enter" || e.key === " ") {
