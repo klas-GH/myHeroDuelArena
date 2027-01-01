@@ -108,6 +108,21 @@ function aliveTeam(state, team) {
   return liveUnits(state).filter(unit => unit.team === team);
 }
 
+function teamHasReadyFighter(state, team) {
+  return aliveTeam(state, team).some(unit => !unit.hasMoved && !unit.hasAttacked);
+}
+
+function resetRound(state) {
+  state.round += 1;
+  state.turn = "blue";
+  for (const unit of liveUnits(state)) {
+    unit.hasMoved = false;
+    unit.hasAttacked = false;
+    unit.braced = false;
+  }
+  state.log.push(`Round ${state.round} begins.`);
+}
+
 function random(state) {
   const random = seedRandom(state.randomState + state.round * 1000 + state.clash * 100);
   const value = random();
@@ -248,8 +263,15 @@ export function applyMatchAction(state, playerTeam, action) {
   state.log.push(`${action.type} submitted by ${playerTeam}.`);
   if (completeClash(state)) return { ok: true, finished: state.status === "finished", state };
 
-  state.turn = playerTeam === "blue" ? "red" : "blue";
-  state.round += state.turn === "blue" ? 1 : 0;
+  const otherTeam = playerTeam === "blue" ? "red" : "blue";
+  const currentHasReady = teamHasReadyFighter(state, playerTeam);
+  const otherHasReady = teamHasReadyFighter(state, otherTeam);
+  if (!currentHasReady && !otherHasReady) {
+    resetRound(state);
+  } else {
+    state.turn = otherHasReady ? otherTeam : playerTeam;
+  }
+
   if (state.round > 30) {
     const blueHp = aliveTeam(state, "blue").reduce((total, unit) => total + unit.hp, 0);
     const redHp = aliveTeam(state, "red").reduce((total, unit) => total + unit.hp, 0);

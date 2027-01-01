@@ -23,8 +23,8 @@ because join tokens are bearer credentials. The offline game remains
 independent of the Worker.
 
 The production API health and CORS were checked after deployment. A full
-player-versus-player match still needs a second participant in a separate
-browser to verify end-to-end live play.
+player-versus-player production match was completed using two separate browser
+sessions, verifying synchronized actions and the two-clash match result.
 
 ## Local checks
 
