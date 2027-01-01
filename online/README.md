@@ -1,24 +1,30 @@
-# Online tournament service (development)
+# Online tournament service
 
-This Cloudflare Worker prototype implements online tournament support. It owns a single
-global eight-seat lobby, assigns monotonically increasing tournament IDs, allows
-a player to reclaim their seat with a browser-held 256-bit join token, and fills
-empty seats with CPU entrants after ten minutes.
+This Cloudflare Worker implements online tournament support. It owns a single
+global eight-seat lobby, assigns monotonically increasing tournament IDs,
+allows a player to reclaim their seat with a browser-held 256-bit join token,
+and fills empty seats with CPU entrants after ten minutes.
 
 The Worker validates supported match actions, applies deterministic seeded
 damage, executes CPU turns, tracks two-clash match wins, and advances completed
 matches through semifinals and the final. Its shared match module uses
 `shared/rules.js`; the Worker does not trust client-reported results.
 
-The browser client now renders the server-owned battlefield and submits legal
-move, attack, and brace actions for tournaments and skirmishes. The Worker
-remains authoritative; the browser only uses the public match state to show
-available moves and targets. Online matches still require a configured,
-deployed Worker URL before they can be played from the public site.
+The browser client renders the server-owned battlefield, submits legal move,
+attack, and brace actions, and refreshes the active online session every four
+seconds. It remembers the local player's name, ID, and join token to support
+rejoining from the same browser. The Worker remains authoritative; the browser
+only uses public match state to show available moves and targets.
 
-**The Cloudflare account is set up, but this repository does not configure or
-deploy a production Worker.** The offline game remains independent of the
-Worker.
+The production Worker is deployed at
+`https://my-hero-duel-arena-online.klas-web2k.workers.dev`. The client uses this
+trusted endpoint by default; do not accept a Worker URL from an untrusted link,
+because join tokens are bearer credentials. The offline game remains
+independent of the Worker.
+
+The production API health and CORS were checked after deployment. A full
+player-versus-player match still needs a second participant in a separate
+browser to verify end-to-end live play.
 
 ## Local checks
 
@@ -47,23 +53,20 @@ Supported action types are `move`, `attack`, and `brace`. The server rejects
 wrong-turn, wrong-player, malformed, and illegal actions; it never advances a
 bracket solely from a browser-reported winner.
 
-## Cloudflare deployment
+## Cloudflare deployment and configuration
 
-1. Install Wrangler and authenticate to the Cloudflare account that will host
-   the service.
-2. Set `ALLOWED_ORIGINS` in `online/wrangler.toml` to the exact production
-   GitHub Pages origin and any local development origin that is needed.
+1. Authenticate Wrangler to the Cloudflare account that hosts the service.
+2. Keep `ALLOWED_ORIGINS` in `online/wrangler.toml` limited to the exact
+   production GitHub Pages origin and any local development origin that is
+   needed.
 3. To create a branch Preview from the repository root, run
    `wrangler preview --config online/wrangler.toml`. The `[previews]` settings
    keep the Preview's Durable Object storage isolated from production.
 4. To deploy the Worker, run
    `wrangler deploy --config online/wrangler.toml`.
-5. Configure the resulting Worker URL as `window.MYHERO_TOURNAMENT_URL` in
-   trusted site configuration after deploying and verifying the service. Do
-   not accept a Worker URL from an untrusted link: join tokens are bearer
-   credentials and must only be sent to the trusted Worker. The URL is public
-   configuration; never put a Cloudflare API token or other secret in the
-   browser app or repository.
+5. Verify the Worker API and CORS from the production site origin. The public
+   Worker URL is not a secret; never put a Cloudflare API token or other secret
+   in the browser app or repository.
 
 The Durable Object binding uses SQLite-backed storage. Its single named object
 is the serialization point for the global tournament and its persistent ID

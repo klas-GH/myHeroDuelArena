@@ -1014,7 +1014,7 @@ const tournament = {
 };
 
 const ONLINE_TOURNAMENT_URL = typeof window !== "undefined"
-  ? window.MYHERO_TOURNAMENT_URL || null
+  ? window.MYHERO_TOURNAMENT_URL || "https://my-hero-duel-arena-online.klas-web2k.workers.dev"
   : null;
 let onlineTournament = null;
 let onlinePlayerId = null;
@@ -1024,6 +1024,8 @@ let onlineMatchTeam = null;
 let onlineModeType = "tournament";
 let onlineSelectedUnitId = null;
 let onlineActionPending = false;
+let onlineRefreshTimer = null;
+let onlineRefreshInFlight = false;
 
 /* The instant driver steers a show itself, so the series is advanced by the
  * driver and not by the timer that carries a show from one match to the
@@ -1894,8 +1896,11 @@ function openOnlineTournament() {
   }
   try {
     const savedName = localStorage.getItem("heroDuelArena.onlinePlayerName");
+    const savedPlayerId = localStorage.getItem(`heroDuelArena.onlinePlayerId.${onlineModeType}`);
     if ($onlinePlayerName && savedName) $onlinePlayerName.value = savedName;
+    onlinePlayerId = savedPlayerId || null;
   } catch (e) { /* storage is optional */ }
+  startOnlineRefresh();
   refreshOnlineTournament();
 }
 
@@ -1909,14 +1914,39 @@ function openOnlineSkirmish() {
   }
   try {
     const savedName = localStorage.getItem("heroDuelArena.onlinePlayerName");
+    const savedPlayerId = localStorage.getItem(`heroDuelArena.onlinePlayerId.${onlineModeType}`);
     if ($onlinePlayerName && savedName) $onlinePlayerName.value = savedName;
+    onlinePlayerId = savedPlayerId || null;
   } catch (e) { /* storage is optional */ }
+  startOnlineRefresh();
   refreshOnlineSkirmish();
+}
+
+function startOnlineRefresh() {
+  if (onlineRefreshTimer !== null) clearInterval(onlineRefreshTimer);
+  onlineRefreshTimer = setInterval(() => {
+    const intro = document.getElementById("intro");
+    if (onlineRefreshInFlight || onlineActionPending ||
+        !$onlineTournamentPanel || $onlineTournamentPanel.classList.contains("hidden") ||
+        !intro || intro.classList.contains("hidden")) return;
+    refreshOnlineSession();
+  }, 4000);
+}
+
+async function refreshOnlineSession() {
+  if (onlineRefreshInFlight) return;
+  onlineRefreshInFlight = true;
+  try {
+    if (onlineModeType === "skirmish") await refreshOnlineSkirmish();
+    else await refreshOnlineTournament();
+  } finally {
+    onlineRefreshInFlight = false;
+  }
 }
 
 async function refreshOnlineTournament() {
   if (!ONLINE_TOURNAMENT_URL) {
-    setOnlineTournamentStatus("Online server not configured. Add tournamentApi=https://worker-url in the game address.");
+    setOnlineTournamentStatus("Online server is not configured.");
     return;
   }
   if (typeof fetch !== "function") {
@@ -1929,7 +1959,7 @@ async function refreshOnlineTournament() {
     if (!response.ok) throw new Error(body.error || "Unable to read the tournament.");
     onlineTournament = body.tournament;
     renderOnlineTournament();
-    if (onlineMatchId) await refreshOnlineMatch();
+    if (onlineMatchId && onlinePlayerId) await refreshOnlineMatch();
   } catch (error) {
     setOnlineTournamentStatus(`Online server unavailable: ${error.message}`);
   }
@@ -1984,6 +2014,7 @@ async function joinOnlineTournament() {
     if (!response.ok) throw new Error(body.error || "Unable to join.");
     if (onlineModeType === "skirmish") {
       onlinePlayerId = body.playerId;
+      try { localStorage.setItem(`heroDuelArena.onlinePlayerId.${onlineModeType}`, onlinePlayerId); } catch (e) { /* storage is optional */ }
       const skirmish = body.skirmish;
       setOnlineTournamentStatus(`Skirmish ${skirmish.id} · ${skirmish.status} · ${skirmish.players.length}/2 players`);
       if ($onlineMatchStart) {
@@ -1993,6 +2024,7 @@ async function joinOnlineTournament() {
     } else {
       onlineTournament = body.tournament;
       onlinePlayerId = body.playerId;
+      try { localStorage.setItem(`heroDuelArena.onlinePlayerId.${onlineModeType}`, onlinePlayerId); } catch (e) { /* storage is optional */ }
       renderOnlineTournament();
     }
   } catch (error) {
@@ -2187,6 +2219,11 @@ async function startOnlineMatch() {
     if (!response.ok) throw new Error(body.error || "Unable to start match.");
     onlineMatchState = body.match;
     onlineMatchTeam = body.yourTeam;
+    if (onlineModeType === "skirmish" && body.skirmish) {
+      const currentPlayer = body.skirmish.players.find(player => player.id === onlinePlayerId);
+      onlineMatchId = body.skirmish.id;
+      if (currentPlayer) onlineMatchTeam = currentPlayer.seat === 1 ? "blue" : "red";
+    }
     onlineSelectedUnitId = null;
     renderOnlineMatchState();
   } catch (error) {
@@ -2203,6 +2240,14 @@ async function refreshOnlineMatch() {
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || "Unable to refresh match.");
     onlineMatchState = body.match;
+    const bracketMatch = [
+      ...(onlineTournament.openingMatches || []),
+      ...(onlineTournament.semifinalMatches || []),
+      ...(onlineTournament.finalMatch ? [onlineTournament.finalMatch] : [])
+    ].find(match => match.id === onlineMatchId);
+    if (bracketMatch && onlinePlayerId) {
+      onlineMatchTeam = bracketMatch.left === onlinePlayerId ? "blue" : "red";
+    }
     renderOnlineMatchState();
   } catch (error) {
     setOnlineTournamentStatus(`Match refresh failed: ${error.message}`);
@@ -2226,7 +2271,20 @@ async function braceOnlineMatch() {
 }
 
 function renderOnlineTournament() {
-  if (!onlineTournament) return;
+  if (!onlineTournament) {
+    onlineMatchId = null;
+    onlineMatchState = null;
+    onlineMatchTeam = null;
+    onlineSelectedUnitId = null;
+    if ($onlineMatchStart) {
+      $onlineMatchStart.disabled = true;
+      $onlineMatchStart.textContent = "NO MATCH";
+    }
+    if ($onlineTournamentJoin) $onlineTournamentJoin.textContent = "JOIN CUP";
+    renderOnlineMatchState();
+    setOnlineTournamentStatus("No active online cup. Join to open a lobby.");
+    return;
+  }
   const waiting = onlineTournament.status === "waiting";
   const player = onlineTournament.players.find(candidate => candidate.id === onlinePlayerId);
   let text = `Cup #${onlineTournament.id} · ${onlineTournament.humanCount} human / ${onlineTournament.cpuCount} CPU · ${waiting ? "registration open" : onlineTournament.status}`;
@@ -2255,6 +2313,7 @@ function renderOnlineTournament() {
     onlineMatchState = null;
     onlineMatchTeam = null;
     onlineSelectedUnitId = null;
+    renderOnlineMatchState();
   }
   onlineMatchId = nextMatchId;
   if ($onlineMatchStart) {
