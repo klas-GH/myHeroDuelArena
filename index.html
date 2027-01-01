@@ -321,6 +321,10 @@
           <strong id="tournament-notice-title"></strong>
           <span id="tournament-notice-detail"></span>
           <div id="tournament-results" class="tournament-results hidden"></div>
+          <button id="tournament-share" class="tournament-share hidden" type="button">
+            SAVE CHAMPION CARD
+          </button>
+          <span id="tournament-share-status" class="tournament-share-status" role="status" aria-live="polite"></span>
           <div id="online-tournament-panel" class="online-tournament-panel hidden">
             <input id="online-player-name" class="online-player-name" type="text"
                    maxlength="20" autocomplete="nickname" placeholder="Player name">
@@ -329,6 +333,13 @@
             <button id="online-match-start" class="online-tournament-action" type="button">START MATCH</button>
             <button id="online-match-brace" class="online-tournament-action" type="button">BRACE</button>
             <span id="online-tournament-status" class="online-tournament-status"></span>
+            <div class="online-match-board-scroll">
+              <div id="online-match-board" class="online-match-board hidden"
+                   role="grid" aria-label="Online match battlefield"></div>
+            </div>
+            <p id="online-match-help" class="online-match-help hidden">
+              Select a fighter, then choose a highlighted destination or enemy. The server validates every action.
+            </p>
           </div>
         </div>
       </div>

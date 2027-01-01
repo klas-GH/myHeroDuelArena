@@ -1518,6 +1518,64 @@ body {
   line-height: 1.35;
 }
 
+.online-match-board-scroll {
+  grid-column: 1 / -1;
+  width: min(100%, 520px);
+  margin: 4px auto;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.online-match-board {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 3px;
+  width: 100%;
+  min-width: 480px;
+  aspect-ratio: 10 / 4;
+  touch-action: manipulation;
+}
+
+.online-match-board.hidden,
+.online-match-help.hidden {
+  display: none;
+}
+
+.online-match-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid rgba(17, 26, 22, 0.75);
+  border-radius: 3px;
+  padding: 0;
+  color: #fff;
+  font: bold clamp(8px, 2.4vw, 13px) Georgia, serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.online-match-cell.terrain-grass { background: #527747; }
+.online-match-cell.terrain-forest { background: #315a3b; }
+.online-match-cell.terrain-rock { background: #77786a; }
+.online-match-cell.terrain-highground { background: #8d8450; }
+.online-match-cell.terrain-boulder { background: #343a36; }
+.online-match-cell.online-match-occupied { box-shadow: inset 0 0 0 2px rgba(245, 239, 212, 0.65); }
+.online-match-cell.online-match-blue { color: #d9edff; }
+.online-match-cell.online-match-red { color: #ffe0df; }
+.online-match-cell.online-match-selected { outline: 3px solid #fff1a8; outline-offset: -3px; z-index: 1; }
+.online-match-cell.online-match-move { box-shadow: inset 0 0 0 3px #8df0a0; }
+.online-match-cell.online-match-target { box-shadow: inset 0 0 0 3px #ff8a80; }
+.online-match-cell:disabled { cursor: default; opacity: 0.82; }
+
+.online-match-help {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #d5dfeb;
+  font-size: 10px;
+  line-height: 1.35;
+  text-align: center;
+}
+
 #tournament-button:disabled {
   opacity: 0.6;
   cursor: default;
@@ -3411,6 +3469,29 @@ body.tournament-hide-battlefield #battlefield { visibility: hidden; }
 }
 
 .tournament-results.hidden { display: none; }
+
+.tournament-share {
+  align-self: flex-start;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  color: #251b0d;
+  font: bold 11px Georgia, serif;
+  letter-spacing: 0.1em;
+  background: linear-gradient(#ffe69a, #c99e42);
+  border: 1px solid #fff0bd;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.tournament-share:hover { filter: brightness(1.08); }
+.tournament-share:focus-visible { outline: 3px solid #fff0bd; outline-offset: 3px; }
+.tournament-share.hidden { display: none; }
+
+.tournament-share-status {
+  color: #d3d0bb;
+  font-size: 11px;
+}
 
 @media (max-width: 640px) {
   .commander { width: 9.4%; top: 1.6%; }

@@ -164,6 +164,9 @@ export function publicMatchState(state) {
   if (!state) return null;
   return {
     id: state.id,
+    map: MATCH_MAP,
+    terrainLegend: TERRAIN_LEGEND,
+    terrainTypes: TERRAIN_TYPES,
     status: state.status,
     turn: state.turn,
     round: state.round,
@@ -175,7 +178,10 @@ export function publicMatchState(state) {
     finishReason: state.finishReason || null,
     units: state.units.map(unit => ({
       id: unit.id, team: unit.team, type: unit.type, name: unit.name,
-      hp: unit.hp, maxHp: unit.maxHp, col: unit.col, row: unit.row,
+      hp: unit.hp, maxHp: unit.maxHp, atk: unit.atk, def: unit.def,
+      armour: unit.armour, move: unit.move, range: unit.range, melee: unit.melee,
+      shot: unit.shot, footprint: unit.footprint, footprintDir: unit.footprintDir,
+      braced: unit.braced, col: unit.col, row: unit.row,
       alive: unit.alive && !unit.defeated, hasMoved: unit.hasMoved,
       hasAttacked: unit.hasAttacked
     })),
