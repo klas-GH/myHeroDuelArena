@@ -213,6 +213,50 @@ test("a human can start and submit a server-validated opening match action", asy
   assert.equal(illegal.status, 400);
 });
 
+test("match turns rotate through ready fighters and reset at the end of each round", async () => {
+  const { registry } = createRegistry();
+  const first = await registry.fetch(request("/api/skirmish/join", "POST", {
+    name: "Azure Player",
+    joinToken: token(301)
+  }));
+  const firstBody = await first.json();
+  await registry.fetch(request("/api/skirmish/join", "POST", {
+    name: "Crimson Player",
+    joinToken: token(302)
+  }));
+  await registry.fetch(request("/api/skirmish/start", "POST", {
+    joinToken: token(301)
+  }));
+
+  const initial = await registry.storage.get(`match:${firstBody.skirmish.id}`);
+  const blueIds = initial.units.filter(unit => unit.team === "blue").map(unit => unit.id);
+  const redIds = initial.units.filter(unit => unit.team === "red").map(unit => unit.id);
+
+  for (let index = 0; index < blueIds.length; index++) {
+    const blue = await registry.fetch(request("/api/skirmish/action", "POST", {
+      joinToken: token(301),
+      action: { type: "brace", unitId: blueIds[index] }
+    }));
+    assert.equal(blue.status, 200);
+    const blueBody = await blue.json();
+    assert.equal(blueBody.match.turn, "red");
+
+    const red = await registry.fetch(request("/api/skirmish/action", "POST", {
+      joinToken: token(302),
+      action: { type: "brace", unitId: redIds[index] }
+    }));
+    assert.equal(red.status, 200);
+  }
+
+  const refreshed = await registry.fetch(request("/api/skirmish/start", "POST", {
+    joinToken: token(301)
+  }));
+  const body = await refreshed.json();
+  assert.equal(body.match.round, 2);
+  assert.equal(body.match.turn, "blue");
+  assert.equal(body.match.units.every(unit => !unit.hasMoved && !unit.hasAttacked && !unit.braced), true);
+});
+
 test("a player cannot submit actions for another participant", async () => {
   const { registry } = createRegistry();
   for (let player = 1; player <= 8; player++) await join(registry, player);
