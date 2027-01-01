@@ -49,8 +49,12 @@ bracket solely from a browser-reported winner.
    the service.
 2. Set `ALLOWED_ORIGINS` in `online/wrangler.toml` to the exact production
    GitHub Pages origin and any local development origin that is needed.
-3. From the repository root, run `wrangler deploy --config online/wrangler.toml`.
-4. Configure the resulting Worker URL in the client only after the remaining
+3. To create a branch Preview from the repository root, run
+   `wrangler preview --config online/wrangler.toml`. The `[previews]` settings
+   keep the Preview's Durable Object storage isolated from production.
+4. To deploy the Worker, run
+   `wrangler deploy --config online/wrangler.toml`.
+5. Configure the resulting Worker URL in the client only after the remaining
    match UI synchronization is implemented. The URL is public configuration;
    never put a Cloudflare API token or other secret in the browser app or
    repository.
