@@ -856,6 +856,8 @@ const $tournamentNotice = document.getElementById("tournament-notice");
 const $tournamentNoticeTitle = document.getElementById("tournament-notice-title");
 const $tournamentNoticeDetail = document.getElementById("tournament-notice-detail");
 const $tournamentResults = document.getElementById("tournament-results");
+const $tournamentShare = document.getElementById("tournament-share");
+const $tournamentShareStatus = document.getElementById("tournament-share-status");
 const $onlineTournamentButton = document.getElementById("online-tournament-button");
 const $onlineTournamentPanel = document.getElementById("online-tournament-panel");
 const $onlinePlayerName = document.getElementById("online-player-name");
@@ -864,6 +866,8 @@ const $onlineTournamentRefresh = document.getElementById("online-tournament-refr
 const $onlineMatchStart = document.getElementById("online-match-start");
 const $onlineMatchBrace = document.getElementById("online-match-brace");
 const $onlineTournamentStatus = document.getElementById("online-tournament-status");
+const $onlineMatchBoard = document.getElementById("online-match-board");
+const $onlineMatchHelp = document.getElementById("online-match-help");
 const $introChoose = document.getElementById("intro-choose");
 const $selectionInfo = document.getElementById("selection-info");
 const $selectedName = document.getElementById("selected-name");
@@ -1003,22 +1007,23 @@ const tournament = {
   aiMatchesSimulated: 0,
   champion: null,
   eliminatedBy: null,
+  roundResults: [],
   lastTieBreakReason: null,
   status: "idle",
   statusDetail: ""
 };
 
-const ONLINE_TOURNAMENT_URL = (typeof window !== "undefined" && window.MYHERO_TOURNAMENT_URL)
-  ? window.MYHERO_TOURNAMENT_URL
-  : (typeof location !== "undefined" && typeof URLSearchParams !== "undefined"
-      ? new URLSearchParams(location.search || "").get("tournamentApi")
-      : null);
+const ONLINE_TOURNAMENT_URL = typeof window !== "undefined"
+  ? window.MYHERO_TOURNAMENT_URL || null
+  : null;
 let onlineTournament = null;
 let onlinePlayerId = null;
 let onlineMatchId = null;
 let onlineMatchState = null;
 let onlineMatchTeam = null;
 let onlineModeType = "tournament";
+let onlineSelectedUnitId = null;
+let onlineActionPending = false;
 
 /* The instant driver steers a show itself, so the series is advanced by the
  * driver and not by the timer that carries a show from one match to the
@@ -1744,6 +1749,121 @@ function updateTournamentBattlefieldVisibility() {
   document.body.classList.toggle("tournament-hide-battlefield", hideBattlefield);
 }
 
+function getTournamentCardData() {
+  if (tournament.status !== "champion" || !tournament.champion ||
+      tournament.roundResults.length !== TOURNAMENT_ROUNDS.length) return null;
+  const rounds = tournament.roundResults.map(result => Object.assign({}, result));
+  const clashesWon = rounds.reduce((total, result) => total + result.wins, 0);
+  const clashesLost = rounds.reduce((total, result) => total + result.losses, 0);
+  return {
+    champion: COMMANDERS[commander].name,
+    team: tournament.champion.name,
+    rounds,
+    clashesWon,
+    clashesLost,
+    damageDealt: rounds.reduce((total, result) => total + result.damageDealt, 0),
+    kills: rounds.reduce((total, result) => total + result.kills, 0),
+    achievement: clashesLost === 0 ? "UNBEATEN CUP CHAMPION" : "16-TEAM CUP CHAMPION"
+  };
+}
+
+function drawTournamentCard(data) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 630;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("This browser cannot draw the champion card.");
+
+  const background = context.createLinearGradient(0, 0, 1200, 630);
+  background.addColorStop(0, "#111b1b");
+  background.addColorStop(0.52, "#293127");
+  background.addColorStop(1, "#17130f");
+  context.fillStyle = background;
+  context.fillRect(0, 0, 1200, 630);
+
+  context.strokeStyle = "rgba(241, 207, 104, 0.55)";
+  context.lineWidth = 3;
+  context.strokeRect(24, 24, 1152, 582);
+  context.strokeStyle = "rgba(197, 227, 255, 0.18)";
+  context.lineWidth = 1;
+  for (let x = 70; x < 1200; x += 80) {
+    context.beginPath();
+    context.moveTo(x, 35);
+    context.lineTo(x, 595);
+    context.stroke();
+  }
+
+  context.textAlign = "left";
+  context.fillStyle = "#f1cf68";
+  context.font = "bold 22px Georgia, serif";
+  context.fillText("MY HERO DUEL ARENA", 78, 91);
+  context.fillStyle = "#e9e4d0";
+  context.font = "bold 42px Georgia, serif";
+  context.fillText("16-TEAM CUP", 78, 158);
+  context.fillStyle = "#ffe69a";
+  context.font = "bold 32px Georgia, serif";
+  context.fillText(data.achievement, 78, 218);
+
+  context.fillStyle = "#c5e3ff";
+  context.font = "bold 27px Georgia, serif";
+  context.fillText(`COMMANDER ${data.champion}`, 78, 286);
+  context.fillStyle = "#e9e4d0";
+  context.font = "22px Arial, sans-serif";
+  context.fillText(`${data.team} · 4 duels won`, 78, 328);
+  context.fillText(`CLASH RECORD  ${data.clashesWon}–${data.clashesLost}`, 78, 375);
+  context.fillText(`DAMAGE DEALT  ${data.damageDealt.toLocaleString()}`, 78, 413);
+  context.fillText(`ENEMIES FELLED  ${data.kills}`, 78, 451);
+
+  context.textAlign = "right";
+  context.fillStyle = "#f1cf68";
+  context.font = "bold 19px Georgia, serif";
+  context.fillText("THE ROAD TO THE CUP", 1118, 285);
+  context.textAlign = "left";
+  context.fillStyle = "#e9e4d0";
+  context.font = "17px Arial, sans-serif";
+  data.rounds.forEach((result, index) => {
+    const text = `${result.stage}  ${result.wins}–${result.losses}`;
+    context.fillText(text, 760, 326 + index * 36);
+  });
+
+  context.fillStyle = "#b8b9a8";
+  context.font = "17px Arial, sans-serif";
+  context.fillText("An atmospheric medieval tactical duel where every move matters.", 78, 554);
+  context.fillStyle = "#f1cf68";
+  context.font = "bold 15px Arial, sans-serif";
+  context.fillText("PLAY AT KLAS-GH.GITHUB.IO/MYHERODUELARENA", 78, 582);
+  return canvas;
+}
+
+async function saveTournamentCard() {
+  const data = getTournamentCardData();
+  if (!data) {
+    if ($tournamentShareStatus) $tournamentShareStatus.textContent = "Finish the cup before saving its champion card.";
+    return false;
+  }
+  try {
+    const canvas = drawTournamentCard(data);
+    const blob = await new Promise((resolve, reject) => {
+      if (typeof canvas.toBlob !== "function") {
+        reject(new Error("PNG export is not supported in this browser."));
+        return;
+      }
+      canvas.toBlob(result => result ? resolve(result) : reject(new Error("The card image could not be created.")), "image/png");
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "my-hero-duel-arena-cup-champion.png";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if ($tournamentShareStatus) $tournamentShareStatus.textContent = "Champion card saved as a PNG.";
+    return true;
+  } catch (error) {
+    if ($tournamentShareStatus) $tournamentShareStatus.textContent = `Card export failed: ${error.message}`;
+    return false;
+  }
+}
+
 function setOnlineTournamentStatus(text) {
   if ($onlineTournamentStatus) $onlineTournamentStatus.textContent = text;
   if ($status) $status.textContent = text;
@@ -1754,15 +1874,12 @@ function getOnlineJoinToken() {
     const saved = localStorage.getItem("heroDuelArena.onlineJoinToken");
     if (saved && /^[a-f0-9]{64}$/i.test(saved)) return saved.toLowerCase();
   } catch (e) { /* storage is optional */ }
-  let token = "";
-  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-    const bytes = new Uint8Array(32);
-    crypto.getRandomValues(bytes);
-    token = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
-  } else {
-    token = Array.from({ length: 32 }, () => Math.floor(Math.random() * 256)
-      .toString(16).padStart(2, "0")).join("");
+  if (typeof crypto === "undefined" || !crypto.getRandomValues) {
+    throw new Error("Secure random token generation is unavailable in this browser.");
   }
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const token = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
   try { localStorage.setItem("heroDuelArena.onlineJoinToken", token); } catch (e) { /* storage is optional */ }
   return token;
 }
@@ -1836,6 +1953,7 @@ async function refreshOnlineSkirmish() {
         $onlineMatchStart.disabled = skirmish.status !== "active";
         $onlineMatchStart.textContent = skirmish.status === "active" ? "START SKIRMISH" : "WAITING";
       }
+      if (skirmish.status === "active" && onlinePlayerId) await startOnlineMatch();
     }
   } catch (error) {
     setOnlineTournamentStatus(`Matchmaking unavailable: ${error.message}`);
@@ -1883,7 +2001,16 @@ async function joinOnlineTournament() {
 }
 
 function renderOnlineMatchState() {
-  if (!onlineMatchState) return;
+  if (!onlineMatchState) {
+    onlineSelectedUnitId = null;
+    if ($onlineMatchBoard) {
+      $onlineMatchBoard.replaceChildren();
+      $onlineMatchBoard.classList.add("hidden");
+    }
+    if ($onlineMatchHelp) $onlineMatchHelp.classList.add("hidden");
+    if ($onlineMatchBrace) $onlineMatchBrace.disabled = true;
+    return;
+  }
   const living = onlineMatchState.units.filter(unit => unit.alive);
   const ownTeam = onlineMatchTeam;
   const ownCount = living.filter(unit => unit.team === ownTeam).length;
@@ -1892,10 +2019,154 @@ function renderOnlineMatchState() {
     ? (onlineMatchState.winnerId === onlinePlayerId ? "match won" : "match finished")
     : `turn ${onlineMatchState.turn} · clash ${onlineMatchState.clash} · ${onlineMatchState.blueWins}-${onlineMatchState.redWins}`;
   setOnlineTournamentStatus(`Match ${onlineMatchState.id} · ${turnLabel} · armies ${ownCount}-${enemyCount}`);
+  renderOnlineMatchBoard();
   if ($onlineMatchBrace) {
-    $onlineMatchBrace.disabled = onlineMatchState.status !== "active" ||
+    $onlineMatchBrace.disabled = onlineActionPending || onlineMatchState.status !== "active" ||
       onlineMatchState.turn !== onlineMatchTeam;
   }
+}
+
+function onlineMatchCanAct() {
+  return onlineMatchState && onlineMatchState.status === "active" &&
+    onlineMatchState.turn === onlineMatchTeam && !onlineActionPending;
+}
+
+function onlineMatchUnitAt(col, row) {
+  return onlineMatchState.units.find(unit => unit.alive &&
+    Array.from({ length: unit.footprint || 1 }, (_, index) => ({
+      col: unit.col + index * (unit.footprintDir || 1),
+      row: unit.row
+    })).some(cell => cell.col === col && cell.row === row)) || null;
+}
+
+function renderOnlineMatchBoard() {
+  if (!$onlineMatchBoard || !onlineMatchState) return;
+  if (!Array.isArray(onlineMatchState.map) || !onlineMatchState.terrainLegend ||
+      !onlineMatchState.terrainTypes || !Array.isArray(onlineMatchState.units)) {
+    $onlineMatchBoard.replaceChildren();
+    $onlineMatchBoard.classList.add("hidden");
+    if ($onlineMatchHelp) $onlineMatchHelp.classList.add("hidden");
+    if ($onlineMatchBrace) $onlineMatchBrace.disabled = true;
+    setOnlineTournamentStatus("The multiplayer Worker is out of date. Update it before playing matches.");
+    return;
+  }
+  const selected = onlineMatchState.units.find(unit => unit.id === onlineSelectedUnitId) || null;
+  const canAct = onlineMatchCanAct();
+  const rules = globalThis.MyHeroDuelRules;
+  const moves = new Set();
+  const targets = new Set();
+  if (selected && canAct && selected.team === onlineMatchTeam && rules) {
+    if (!selected.hasMoved && !selected.hasAttacked) {
+      for (const cell of rules.reachableCells(selected, onlineMatchState.units,
+        onlineMatchState.map, onlineMatchState.terrainLegend, onlineMatchState.terrainTypes)) {
+        moves.add(`${cell.col},${cell.row}`);
+      }
+      for (const enemy of onlineMatchState.units) {
+        if (enemy.team !== selected.team && rules.canAttack(selected, enemy,
+          onlineMatchState.units, onlineMatchState.map, onlineMatchState.terrainLegend,
+          onlineMatchState.terrainTypes)) targets.add(`${enemy.col},${enemy.row}`);
+      }
+    }
+  }
+
+  $onlineMatchBoard.replaceChildren();
+  $onlineMatchBoard.classList.remove("hidden");
+  if ($onlineMatchHelp) $onlineMatchHelp.classList.remove("hidden");
+  const glyphs = { archer: "A", footman: "F", ballista: "B", chevalier: "C", champion: "K" };
+  for (let row = onlineMatchState.map.length - 1; row >= 0; row--) {
+    for (let col = 0; col < onlineMatchState.map[row].length; col++) {
+      const terrainKey = onlineMatchState.map[row][col];
+      const terrain = onlineMatchState.terrainLegend[terrainKey] || "grass";
+      const unit = onlineMatchUnitAt(col, row);
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = `online-match-cell terrain-${terrain}`;
+      cell.dataset.col = String(col);
+      cell.dataset.row = String(row);
+      cell.setAttribute("role", "gridcell");
+      const labelParts = [`${terrain} at column ${col + 1}, row ${row + 1}`];
+      if (unit) {
+        cell.textContent = glyphs[unit.type] || "?";
+        cell.classList.add("online-match-occupied", `online-match-${unit.team}`);
+        labelParts.push(`${unit.name}, ${unit.hp} of ${unit.maxHp} health`);
+        if (unit.id === onlineSelectedUnitId) cell.classList.add("online-match-selected");
+      }
+      const key = `${col},${row}`;
+      if (moves.has(key)) cell.classList.add("online-match-move");
+      if (targets.has(key)) cell.classList.add("online-match-target");
+      cell.setAttribute("aria-label", labelParts.join(" · "));
+      cell.title = labelParts.join(" · ");
+      cell.disabled = onlineActionPending;
+      $onlineMatchBoard.appendChild(cell);
+    }
+  }
+}
+
+async function submitOnlineMatchAction(action) {
+  if (!onlineMatchCanAct()) {
+    setOnlineTournamentStatus("Wait for your turn before submitting an action.");
+    return false;
+  }
+  onlineActionPending = true;
+  renderOnlineMatchState();
+  try {
+    const endpoint = onlineModeType === "skirmish"
+      ? "/api/skirmish/action"
+      : `/api/tournament/match/${onlineMatchId}/action`;
+    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}${endpoint}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ joinToken: getOnlineJoinToken(), action })
+    });
+    const body = await response.json();
+    if (body.match) onlineMatchState = body.match;
+    if (!response.ok) throw new Error(body.error || "Unable to submit action.");
+    onlineSelectedUnitId = null;
+    onlineMatchState = body.match;
+    renderOnlineMatchState();
+    if (onlineModeType === "tournament") await refreshOnlineTournament();
+    return true;
+  } catch (error) {
+    renderOnlineMatchState();
+    setOnlineTournamentStatus(`Action failed: ${error.message}`);
+    return false;
+  } finally {
+    onlineActionPending = false;
+    renderOnlineMatchState();
+  }
+}
+
+function onOnlineMatchBoardClick(event) {
+  const cell = event.target.closest(".online-match-cell");
+  if (!cell || !onlineMatchState) return;
+  const col = Number(cell.dataset.col);
+  const row = Number(cell.dataset.row);
+  const unit = onlineMatchUnitAt(col, row);
+  const selected = onlineMatchState.units.find(candidate => candidate.id === onlineSelectedUnitId);
+  const canAct = onlineMatchCanAct();
+  const rules = globalThis.MyHeroDuelRules;
+
+  if (selected && canAct && rules) {
+    if (unit && unit.team !== selected.team && rules.canAttack(selected, unit,
+      onlineMatchState.units, onlineMatchState.map, onlineMatchState.terrainLegend,
+      onlineMatchState.terrainTypes)) {
+      submitOnlineMatchAction({ type: "attack", unitId: selected.id, targetId: unit.id });
+      return;
+    }
+    if (!unit && rules.canMoveTo(selected, col, row, onlineMatchState.units,
+      onlineMatchState.map, onlineMatchState.terrainLegend, onlineMatchState.terrainTypes)) {
+      submitOnlineMatchAction({ type: "move", unitId: selected.id, col, row });
+      return;
+    }
+  }
+  onlineSelectedUnitId = unit && unit.team === onlineMatchTeam ? unit.id : null;
+  renderOnlineMatchBoard();
+}
+
+function onlineMatchBoardKeyboard(event) {
+  if (event.key !== "Escape" || !onlineSelectedUnitId) return;
+  onlineSelectedUnitId = null;
+  renderOnlineMatchBoard();
 }
 
 async function startOnlineMatch() {
@@ -1916,6 +2187,7 @@ async function startOnlineMatch() {
     if (!response.ok) throw new Error(body.error || "Unable to start match.");
     onlineMatchState = body.match;
     onlineMatchTeam = body.yourTeam;
+    onlineSelectedUnitId = null;
     renderOnlineMatchState();
   } catch (error) {
     setOnlineTournamentStatus(`Match start failed: ${error.message}`);
@@ -1938,7 +2210,8 @@ async function refreshOnlineMatch() {
 }
 
 async function braceOnlineMatch() {
-  if (!ONLINE_TOURNAMENT_URL || (onlineModeType !== "skirmish" && (!onlineMatchId || !onlineMatchState))) {
+  if (!ONLINE_TOURNAMENT_URL || !onlineMatchState ||
+      (onlineModeType !== "skirmish" && !onlineMatchId)) {
     setOnlineTournamentStatus("Start a match before submitting an action.");
     return;
   }
@@ -1949,25 +2222,7 @@ async function braceOnlineMatch() {
     setOnlineTournamentStatus("No ready fighter can brace.");
     return;
   }
-  try {
-    const endpoint = onlineModeType === "skirmish"
-      ? "/api/skirmish/action"
-      : `/api/tournament/match/${onlineMatchId}/action`;
-    const response = await fetch(`${ONLINE_TOURNAMENT_URL.replace(/\/$/, "")}${endpoint}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        joinToken: getOnlineJoinToken(),
-        action: { type: "brace", unitId: unit.id }
-      })
-    });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error || "Unable to submit brace.");
-    onlineMatchState = body.match;
-    renderOnlineMatchState();
-  } catch (error) {
-    setOnlineTournamentStatus(`Action failed: ${error.message}`);
-  }
+  return submitOnlineMatchAction({ type: "brace", unitId: unit.id });
 }
 
 function renderOnlineTournament() {
@@ -1995,7 +2250,13 @@ function renderOnlineTournament() {
     ? bracketMatches.find(match => match.status !== "finished" &&
         (match.left === onlinePlayerId || match.right === onlinePlayerId))
     : null;
-  onlineMatchId = activeMatch ? activeMatch.id : null;
+  const nextMatchId = activeMatch ? activeMatch.id : null;
+  if (nextMatchId !== onlineMatchId) {
+    onlineMatchState = null;
+    onlineMatchTeam = null;
+    onlineSelectedUnitId = null;
+  }
+  onlineMatchId = nextMatchId;
   if ($onlineMatchStart) {
     $onlineMatchStart.disabled = !activeMatch || !player;
     $onlineMatchStart.textContent = activeMatch ? `START ${activeMatch.id}` : "NO MATCH";
@@ -2021,6 +2282,8 @@ function updateTournamentUI() {
       : "";
     $tournamentResults.classList.toggle("hidden", aiWinners.length === 0);
   }
+  if ($tournamentShare) $tournamentShare.classList.toggle("hidden", !tournament.champion);
+  if (!tournament.champion && $tournamentShareStatus) $tournamentShareStatus.textContent = "";
 
   if (tournament.active) {
     if ($tournamentNoticeTitle) {
@@ -5455,6 +5718,8 @@ function getTournamentState() {
     currentRoundMatches: currentRound.length,
     champion: tournament.champion ? tournament.champion.name : null,
     eliminatedBy: tournament.eliminatedBy ? tournament.eliminatedBy.name : null,
+    roundResults: tournament.roundResults.map(result => Object.assign({}, result)),
+    card: getTournamentCardData(),
     status: tournament.status,
     statusDetail: tournament.statusDetail
   };
@@ -5516,6 +5781,7 @@ function startTournament() {
   tournament.aiMatchesSimulated = 0;
   tournament.champion = null;
   tournament.eliminatedBy = null;
+  tournament.roundResults = [];
   tournament.lastTieBreakReason = null;
   tournament.status = "starting";
   tournament.statusDetail = "Preparing the 16-team bracket.";
@@ -5621,6 +5887,15 @@ function finishTournamentDuel() {
   const winner = decision.team === TEAM_BLUE
     ? tournament.currentMatch.left
     : tournament.currentMatch.right;
+  const series = getDuelState();
+  tournament.roundResults.push({
+    stage,
+    opponent: tournament.currentMatch.right.name,
+    wins: series.blueWins,
+    losses: series.redWins,
+    damageDealt: series.matches.reduce((total, match) => total + match.damage, 0),
+    kills: series.matches.reduce((total, match) => total + match.kills, 0)
+  });
   tournament.currentMatch.winner = winner;
   const playerAdvanced = winner.id === tournament.playerTeam.id;
 
@@ -6598,6 +6873,7 @@ function initGame() {
       startTournament();
     });
   }
+  if ($tournamentShare) $tournamentShare.addEventListener("click", saveTournamentCard);
 
   if ($onlineTournamentButton) {
     $onlineTournamentButton.addEventListener("click", openOnlineTournament);
@@ -6616,6 +6892,10 @@ function initGame() {
   }
   if ($onlineMatchBrace) {
     $onlineMatchBrace.addEventListener("click", braceOnlineMatch);
+  }
+  if ($onlineMatchBoard) {
+    $onlineMatchBoard.addEventListener("click", onOnlineMatchBoardClick);
+    $onlineMatchBoard.addEventListener("keydown", onlineMatchBoardKeyboard);
   }
 
   $endTurnButton.addEventListener("click", () => {
@@ -6798,6 +7078,8 @@ if (typeof window !== "undefined") {
     isStorageAvailable: () => storageAvailable,
     getAwardedRewards: () => new Set(awardedRewards),
     getTournamentState,
+    getTournamentCardData,
+    saveTournamentCard,
     resolveTournamentDuelWinner: tournamentWinnerFromDuel,
 
     /* maps */

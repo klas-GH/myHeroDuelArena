@@ -3322,6 +3322,17 @@ section("86c. The 16-team tournament advances and awards its cup");
   state = api.getTournamentState();
   assert(state.active === false && state.champion === "Azure Legion",
     "the winning team is crowned after the final");
+  assert(state.roundResults.length === 4 && state.roundResults.every(result =>
+    result.wins === 2 && result.losses === 0),
+    "the champion card records the four real tournament duel results");
+  const card = api.getTournamentCardData();
+  assert(card && card.clashesWon === 8 && card.clashesLost === 0 &&
+    card.achievement === "UNBEATEN CUP CHAMPION",
+    "the champion card reports its actual undefeated record");
+  assert(card.rounds.map(result => result.stage).join("|") === expectedRounds.join("|"),
+    "the champion card lists the four tournament stages in order");
+  assert(!doc.getElementById("tournament-share").classList.contains("hidden"),
+    "the downloadable champion card appears only after the cup is won");
   assert(state.aiMatchesSimulated === 11, "all eleven non-player bracket duels were simulated");
   assert(api.getProgression().battles === 4, "only the four player duels count toward progression");
   assert(doc.getElementById("tournament-notice").classList.contains("champion"),

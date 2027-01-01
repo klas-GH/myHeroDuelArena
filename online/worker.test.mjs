@@ -188,6 +188,12 @@ test("a human can start and submit a server-validated opening match action", asy
   assert.equal(startBody.yourTeam, "blue");
   assert.equal(startBody.match.status, "active");
   assert.equal(startBody.match.turn, "blue");
+  assert.equal(startBody.match.map.length, 4);
+  assert.equal(startBody.match.map[0].length, 10);
+  assert.equal(startBody.match.terrainLegend.F, "forest");
+  assert.equal(startBody.match.terrainTypes.forest.passable, true);
+  assert.equal(startBody.match.units[0].move, 2);
+  assert.equal(startBody.match.units[0].footprint, 2);
 
   const move = await registry.fetch(request("/api/tournament/match/R1-M1/action", "POST", {
     joinToken: token(1),

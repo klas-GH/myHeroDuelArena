@@ -10,11 +10,15 @@ damage, executes CPU turns, tracks two-clash match wins, and advances completed
 matches through semifinals and the final. Its shared match module uses
 `shared/rules.js`; the Worker does not trust client-reported results.
 
-**The Cloudflare account is set up, but no Worker is deployed/configured for
-the game, and browser-versus-browser field rendering is incomplete.** The
-browser UI does not yet submit every existing action or synchronize the server
-unit state, so this is development multiplayer rather than a playable public
-service. The offline game remains independent of the Worker.
+The browser client now renders the server-owned battlefield and submits legal
+move, attack, and brace actions for tournaments and skirmishes. The Worker
+remains authoritative; the browser only uses the public match state to show
+available moves and targets. Online matches still require a configured,
+deployed Worker URL before they can be played from the public site.
+
+**The Cloudflare account is set up, but this repository does not configure or
+deploy a production Worker.** The offline game remains independent of the
+Worker.
 
 ## Local checks
 
@@ -54,10 +58,12 @@ bracket solely from a browser-reported winner.
    keep the Preview's Durable Object storage isolated from production.
 4. To deploy the Worker, run
    `wrangler deploy --config online/wrangler.toml`.
-5. Configure the resulting Worker URL in the client only after the remaining
-   match UI synchronization is implemented. The URL is public configuration;
-   never put a Cloudflare API token or other secret in the browser app or
-   repository.
+5. Configure the resulting Worker URL as `window.MYHERO_TOURNAMENT_URL` in
+   trusted site configuration after deploying and verifying the service. Do
+   not accept a Worker URL from an untrusted link: join tokens are bearer
+   credentials and must only be sent to the trusted Worker. The URL is public
+   configuration; never put a Cloudflare API token or other secret in the
+   browser app or repository.
 
 The Durable Object binding uses SQLite-backed storage. Its single named object
 is the serialization point for the global tournament and its persistent ID

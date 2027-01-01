@@ -310,7 +310,9 @@ const requiredClasses = [
   "report-outcome", "report-map", "report-difficulty", "report-grid", "report-cell",
   "report-label", "report-value", "report-breakdown", "report-level",
   "spectating", "draw", "ai-turn-blue-active", "tournament-notice", "tournament-cup",
-  "tournament-hide-battlefield", "tournament-results", "quick-tutorial",
+  "tournament-hide-battlefield", "tournament-results", "tournament-share",
+  "tournament-share-status", "online-match-board", "online-match-board-scroll",
+  "online-match-cell", "online-match-help", "quick-tutorial",
   "quick-tutorial-card", "tutorial-next", "tutorial-close"
 ];
 
