@@ -175,12 +175,15 @@ if (loaded.error === null) {
   console.log("\n4. Runtime — battle flow");
 
   const modeButton = doc.getElementById("mode-button");
+  const tutorialMode = doc.getElementById("mode-select-tutorial");
+  const soloMode = doc.getElementById("mode-select-player");
   const tournamentButton = doc.getElementById("tournament-button");
   const turnBanner = doc.getElementById("turn-banner");
   const endTurnButton = doc.getElementById("end-turn-button");
   const combatLog = doc.getElementById("combat-log");
 
   assert(modeButton.textContent === "Hum vs CPU", "the mode button starts as Human vs CPU");
+  assert(!!tutorialMode && !!soloMode, "the entry screen offers a quick tutorial and solo play");
   assert(tournamentButton.textContent === "16-TEAM CUP" && tournamentButton.disabled === false,
     "the 16-team tournament entry is available between battles");
   assert(api.getTournamentState().active === false, "no tournament is running at startup");
@@ -307,7 +310,8 @@ const requiredClasses = [
   "report-outcome", "report-map", "report-difficulty", "report-grid", "report-cell",
   "report-label", "report-value", "report-breakdown", "report-level",
   "spectating", "draw", "ai-turn-blue-active", "tournament-notice", "tournament-cup",
-  "tournament-hide-battlefield", "tournament-results"
+  "tournament-hide-battlefield", "tournament-results", "quick-tutorial",
+  "quick-tutorial-card", "tutorial-next", "tutorial-close"
 ];
 
 const missingClasses = requiredClasses.filter(c => !css.includes(`.${c}`));
@@ -554,6 +558,7 @@ console.log("\n15. Runtime — the mode button and spectator battles");
   const modeButton = doc.getElementById("mode-button");
   const endTurnButton = doc.getElementById("end-turn-button");
   const soloMode = doc.getElementById("mode-select-player");
+  const tutorialMode = doc.getElementById("mode-select-tutorial");
   const hotseatMode = doc.getElementById("mode-select-hotseat");
   const tournamentMode = doc.getElementById("mode-select-tournament");
   const onlineMode = doc.getElementById("mode-select-online");
@@ -574,6 +579,11 @@ console.log("\n15. Runtime — the mode button and spectator battles");
   soloMode.dispatch("click");
   assert(modeButton.textContent === "Hum vs CPU", "the solo CPU mode can be restored");
   assert(modeButton.disabled === false, "the mode button is free between battles");
+  tutorialMode.dispatch("click");
+  assert(tutorialMode.classList.contains("chosen"), "choosing the tutorial highlights it");
+  assert(!soloMode.classList.contains("chosen"), "choosing the tutorial does not also highlight solo play");
+  soloMode.dispatch("click");
+  assert(!tutorialMode.classList.contains("chosen"), "choosing solo clears the pending tutorial choice");
 
   api.resetBattle();
   modeButton.dispatch("click");

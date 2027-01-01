@@ -1,6 +1,6 @@
 # Online tournament service (development)
 
-This Cloudflare Worker implements online tournament support. It owns a single
+This Cloudflare Worker prototype implements online tournament support. It owns a single
 global eight-seat lobby, assigns monotonically increasing tournament IDs, allows
 a player to reclaim their seat with a browser-held 256-bit join token, and fills
 empty seats with CPU entrants after ten minutes.
@@ -10,11 +10,11 @@ damage, executes CPU turns, tracks two-clash match wins, and advances completed
 matches through semifinals and the final. Its shared match module uses
 `shared/rules.js`; the Worker does not trust client-reported results.
 
-**The Worker is not deployed, and browser-versus-browser field rendering is
-incomplete.** The browser UI does not yet submit every existing action or
-synchronize the server unit state, so this is development multiplayer rather
-than a playable public service. The offline game remains independent of the
-Worker.
+**The Cloudflare account is set up, but no Worker is deployed/configured for
+the game, and browser-versus-browser field rendering is incomplete.** The
+browser UI does not yet submit every existing action or synchronize the server
+unit state, so this is development multiplayer rather than a playable public
+service. The offline game remains independent of the Worker.
 
 ## Local checks
 
