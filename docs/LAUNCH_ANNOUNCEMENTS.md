@@ -1,7 +1,7 @@
 # Community introduction and launch copy
 
 Use or adapt these drafts for community posts. They describe the current
-project; do not imply that online multiplayer is live.
+project; describe online multiplayer only as limited beta.
 
 ## Project introduction
 
@@ -13,8 +13,10 @@ is dependency-free and the solo/local game works offline.
 
 Developers can explore a compact JavaScript game engine, shared combat rules,
 seeded AI and browser-based regression/render tests. The project is still
-growing, and reproducible player feedback is welcome. Online modes are visible
-but are not ready for public matches.
+growing, and reproducible player feedback is welcome. The deployed online
+Worker has completed one two-browser PvP match, but its single global 8-seat
+tournament lobby, single global quick-match queue and unverified recovery/load
+behavior make it a limited beta, not an open public service.
 
 **Play:** https://klas-gh.github.io/myHeroDuelArena/
 
@@ -28,8 +30,8 @@ local pass-and-play, and try to win the 16-Team Cup. It runs in the browser,
 needs no build step, and its solo/local modes work offline.
 
 I'd especially value feedback on whether the first battle is understandable,
-how the phone layout feels, and any reproducible bugs. Online multiplayer is
-still unfinished, so please treat those menu entries as work in progress.
+how the phone layout feels, and any reproducible bugs. Online modes are limited
+beta; please join only a coordinated test, not an unscheduled public match.
 
 Play: https://klas-gh.github.io/myHeroDuelArena/
 
@@ -41,7 +43,7 @@ Welcome! This is the place to discuss tactics, share reproducible test
 observations, and help shape a small open-source browser game. Start with the
 README for the rules and CONTRIBUTING.md for the code layout. Please be
 constructive and avoid posting personal or private information. Online modes
-are not ready for public matches yet.
+are limited beta and should only be used for coordinated tests.
 
 ## Short social post
 
@@ -58,8 +60,8 @@ https://klas-gh.github.io/myHeroDuelArena/
 - Improve screen-reader labels and visible focus without changing combat.
 - Measure AI match outcomes across more seeded maps before proposing balance
   changes.
-- Help document the online service's remaining synchronization work without
-  describing it as production-ready.
+- Help test online refresh/rejoin and abandoned-match recovery in coordinated
+  sessions without describing the service as production-ready.
 
 ## Promotion
 

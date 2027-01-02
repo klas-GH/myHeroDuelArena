@@ -6,9 +6,10 @@ START
 - Choose Quick Tutorial for three short instructions, then start a practice duel.
 - Choose the Princess or Prince to lead the Azure Legion, then press START.
 - Set AI difficulty and Party/Troop turn mode before starting.
-- ONLINE menu choices are unfinished and are not ready for public matches. The
-  Cloudflare account is set up, but no Worker is deployed/configured for the
-  game and browser/server synchronization is incomplete.
+- ONLINE menu choices are limited beta, not an open public service. The
+  production Worker and one complete two-browser match have been verified,
+  but there is one global tournament lobby and one global quick-match queue;
+  recovery/load behavior is not fully validated. Join only a coordinated test.
 
 YOUR TURN
 1. Select a blue fighter. Blue markers show legal movement; red markers show
@@ -46,6 +47,8 @@ TACTICAL BASICS
 
 HELP TEST THE GAME
 - Try a complete solo duel, local pass-and-play, and the 16-Team Cup.
+- Try online only when a multiplayer test has been arranged; never post join
+  tokens or personal data in feedback.
 - Check keyboard access and a narrow phone layout, and report exact steps plus
   browser/device details through the GitHub bug report form.
 - See BETA_TESTING.md for a feedback template and current testing priorities.

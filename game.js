@@ -1685,7 +1685,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: "3. Finish the turn",
-    text: "You may brace instead of moving or striking. When your plan is set, press END TURN."
+    text: "Each fighter gets one action: move, strike, or brace. When your plan is set, press END TURN."
   }
 ];
 
@@ -6935,7 +6935,12 @@ function initGame() {
   if ($tournamentShare) $tournamentShare.addEventListener("click", saveTournamentCard);
 
   if ($onlineTournamentButton) {
-    $onlineTournamentButton.addEventListener("click", openOnlineTournament);
+    $onlineTournamentButton.addEventListener("click", () => {
+      if (battleActive || tournament.active || (duel.active && !duel.finished)) return;
+      showIntro();
+      openOnlineTournament();
+      updateIntroModeChoices();
+    });
   }
   if ($onlineTournamentJoin) {
     $onlineTournamentJoin.addEventListener("click", joinOnlineTournament);

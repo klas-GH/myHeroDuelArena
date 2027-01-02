@@ -1281,6 +1281,8 @@ body {
   flex-wrap: nowrap;
 }
 
+body.battle-on #online-tournament-button { display: none; }
+
 /* Selection block: text left, icons right — never stacked on top of each other */
 .selection-info {
   display: flex;
@@ -3013,11 +3015,18 @@ body {
     white-space: nowrap;
   }
 
+  .turn-cycle-button { min-width: 44px; }
+
   #end-turn-button {
     min-height: 44px;
     padding: 9px 10px;
     font-size: 10px;
     white-space: nowrap;
+  }
+
+  #tournament-button,
+  #online-tournament-button {
+    display: none;
   }
 
   body.battle-on .turn-group,
@@ -3497,13 +3506,13 @@ body.tournament-hide-battlefield #battlefield { visibility: hidden; }
   .commander { width: 9.4%; top: 1.6%; }
   .commander-name { display: none; }
   .commander-frame { border-width: 2px; }
-  .intro-inner { width: 100%; padding: 8px 10px 14px; }
+  .intro-inner { width: 100%; padding: 8px 10px 0; }
   .intro-title { letter-spacing: 0.1em; }
   .intro-tag { letter-spacing: 0.18em; }
   .intro-modes { gap: 6px; margin-top: 10px; }
   .intro-mode { min-width: 0; padding: 7px 8px; }
-  .intro-mode strong { font-size: 9px; }
-  .intro-mode span { font-size: 9px; }
+  .intro-mode strong { font-size: 10px; }
+  .intro-mode span { font-size: 10px; }
   .intro-choose { margin: 12px 0 10px; letter-spacing: 0.2em; }
   .intro-cards {
     display: grid;
@@ -3514,7 +3523,7 @@ body.tournament-hide-battlefield #battlefield { visibility: hidden; }
   .intro-card { width: 100%; min-width: 0; padding: 9px 8px 11px; gap: 6px; }
   .intro-frame { border-width: 3px; }
   .intro-line { display: none; }
-  .intro-foot { margin-top: 12px; }
+  .intro-foot { margin-top: 8px; }
   .tournament-notice { margin-top: 12px; padding: 9px 11px; }
   .tournament-cup { flex-basis: 38px; width: 38px; height: 38px; }
   .online-tournament-panel {
@@ -3550,6 +3559,13 @@ body.tournament-hide-battlefield #battlefield { visibility: hidden; }
   .intro-name { font-size: clamp(11px, 1.8vw, 15px); letter-spacing: 0.12em; }
   .intro-line { display: none; }
   .intro-frame { border-width: 3px; }
+  .intro-frame { max-height: 160px; }
+}
+
+@media (min-width: 641px) and (max-height: 800px) {
+  .intro-inner { padding-top: 10px; padding-bottom: 14px; }
+  .intro-choose { margin: 16px 0 10px; }
+  .intro-frame { aspect-ratio: 1.1; max-height: 220px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

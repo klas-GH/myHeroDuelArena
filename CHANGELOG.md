@@ -12,13 +12,17 @@ older notes are kept as they were written.
 - Tests: 177 DOM assertions and 141 render assertions; gameplay rules and
   Worker behavior are unchanged.
 
-## Unreleased — flow audit
+## Unreleased — onboarding and presentation polish
 
-- Made the entry-screen tournament path randomize its bracket seed just like
-  the footer tournament button.
-- Synchronized the browser title and visible version with the game version.
-- Tests: 1295 rule assertions, 177 DOM assertions, 141 render assertions and
-  13 Worker/rules tests.
+- Clarified first-visit mode choices and the optional tutorial; tutorial steps
+  now announce updates accessibly and explain the one-action-per-fighter rule.
+- Improved compact-screen entry/footer layouts and the online shortcut's
+  behavior; online choices are explicitly labeled limited beta.
+- Reconciled online-readiness documentation and moved detailed combat rules
+  into `docs/RULES.md`.
+- Refreshed the current gameplay screenshot and repository social preview.
+- Verified: 1299 rule assertions, 181 DOM assertions, 191 render assertions
+  and 14 Worker/rules tests.
 
 ## v1.14.9 — progression and deployment cleanup
 

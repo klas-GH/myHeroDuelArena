@@ -5,6 +5,15 @@ global eight-seat lobby, assigns monotonically increasing tournament IDs,
 allows a player to reclaim their seat with a browser-held 256-bit join token,
 and fills empty seats with CPU entrants after ten minutes.
 
+**Readiness: limited beta only.** The production Worker is deployed, its API
+health and GitHub Pages CORS have been checked, and one complete player-versus-
+player match was finished from two separate browser sessions. That proves a
+basic end-to-end path, not operational readiness for an open public launch.
+There is one global eight-seat tournament lobby and one global quick-skirmish
+queue; an abandoned active skirmish can remain busy. Reconnect, abandonment
+recovery, load and long-running production behavior still need coordinated
+testing.
+
 The Worker validates supported match actions, applies deterministic seeded
 damage, executes CPU turns, tracks two-clash match wins, and advances completed
 matches through semifinals and the final. Its shared match module uses
@@ -22,9 +31,9 @@ trusted endpoint by default; do not accept a Worker URL from an untrusted link,
 because join tokens are bearer credentials. The offline game remains
 independent of the Worker.
 
-The production API health and CORS were checked after deployment. A full
-player-versus-player production match was completed using two separate browser
-sessions, verifying synchronized actions and the two-clash match result.
+The last read-only production check found both public GET endpoints responding
+with HTTP 200 and the expected GitHub Pages CORS origin; both lobbies were
+empty. Routine checks must not join, start or mutate production matches.
 
 ## Local checks
 

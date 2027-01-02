@@ -5,10 +5,11 @@ Play the current browser build at
 Solo and local pass-and-play matches work offline after the page is available.
 No account is needed.
 
-> **Online modes are not ready for public matches.** The Worker is not
-> configured for the live game and browser/server match synchronization is
-> incomplete. Please test Solo Skirmish, Local Duel, the local 16-Team Cup,
-> progression and the responsive interface instead.
+> **Online modes are limited beta, not an open public service.** The production
+> Worker is reachable and one complete two-browser PvP match has been verified.
+> There is one global 8-seat tournament lobby and one global 1-v-1 skirmish
+> queue; an abandoned active skirmish can remain busy, and recovery/load
+> behavior is not fully validated. Only join an online test when coordinated.
 
 ## Useful things to try
 
@@ -24,6 +25,8 @@ No account is needed.
 - Try the entry dialog and controls using only a keyboard.
 - Check a narrow phone layout (320–390px), a tablet, and a desktop browser.
 - Adjust sound preferences, reload, and confirm the settings remain sensible.
+- For an arranged online test, check refresh/rejoin and turn ownership without
+  sharing join tokens, screenshots of private data, or credentials.
 - If you have time, test current Edge, Chrome, Firefox or Safari and include
   the browser version. Do not share private profile data or personal details.
 

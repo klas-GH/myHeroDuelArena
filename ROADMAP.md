@@ -36,8 +36,9 @@ tests and balance evidence.
 - Consider optional seeded daily challenges or special scenarios only after
   validating that they are replayable, fair, and useful without accounts,
   tracking or server dependence.
-- Complete online match synchronization and deploy a Worker only after a
-  separate design, security, operational and end-to-end testing review.
+- Strengthen the deployed online beta with tested refresh/rejoin behavior,
+  abandoned-match recovery and safe lobby cleanup before considering a broader
+  public launch.
 - Add AI personalities or combat changes only if measured tests show that
   they add meaningful tactical choices without undermining fairness.
 - Analytics are not planned by default. If feedback shows a real need, prefer
@@ -60,10 +61,11 @@ polish → testing → multiplayer → community launch → additional gameplay*
 4. **Testing:** gameplay, smoke, Worker/rules and real-browser checks must pass
    before shipping changes. No experimental UI or gameplay is deployed as part
    of this local branch.
-5. **Multiplayer:** Cloudflare account setup is complete, but there is no
-   deployed/configured Worker for the game and client/server field
-   synchronization is incomplete. Do not invite players to online matches
-   until implementation, deployment and end-to-end tests are complete.
+5. **Multiplayer:** the Worker is deployed; health/CORS and one complete
+   two-browser PvP match have been verified. Online remains limited beta:
+   one global 8-seat tournament lobby and one global quick-match queue, with
+   recovery and load behavior not fully validated. Do not present it as an open
+   public service.
 6. **Community launch:** invite honest beta feedback using the checked-in
    announcement drafts; do not imply endorsements, activity or features that
    do not exist.
@@ -99,9 +101,11 @@ does not imply six agents are currently running:
 
 ## Current known boundaries
 
-- The Cloudflare account is set up, but no Worker is deployed/configured for
-  the game and complete browser/server synchronization is missing. Online
-  screens are not a supported public multiplayer feature yet.
+- The production Worker is reachable and one complete two-browser PvP match
+  has been verified. It has one global 8-seat tournament lobby and one global
+  quick-skirmish queue; an abandoned active skirmish can remain busy. Recovery,
+  load and operational behavior need more coordinated testing before a public
+  launch.
 - Mobile checks use browser viewport emulation; physical devices have not been
   certified.
 - The balance harness is a sampled simulation. A small seed-sensitivity
