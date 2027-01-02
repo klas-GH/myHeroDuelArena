@@ -1014,7 +1014,7 @@ const tournament = {
 };
 
 const ONLINE_TOURNAMENT_URL = typeof window !== "undefined"
-  ? window.MYHERO_TOURNAMENT_URL || "https://my-hero-duel-arena-online.klas-web2k.workers.dev"
+  ? window.MYHERO_TOURNAMENT_URL || "https://myheroduelarena.mynicecloud.workers.dev"
   : null;
 let onlineTournament = null;
 let onlinePlayerId = null;

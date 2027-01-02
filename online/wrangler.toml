@@ -1,4 +1,4 @@
-name = "my-hero-duel-arena-online"
+name = "myheroduelarena"
 main = "worker.mjs"
 compatibility_date = "2025-03-01"
 

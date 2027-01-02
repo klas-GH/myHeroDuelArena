@@ -17,7 +17,7 @@ rejoining from the same browser. The Worker remains authoritative; the browser
 only uses public match state to show available moves and targets.
 
 The production Worker is deployed at
-`https://my-hero-duel-arena-online.klas-web2k.workers.dev`. The client uses this
+`https://myheroduelarena.mynicecloud.workers.dev`. The client uses this
 trusted endpoint by default; do not accept a Worker URL from an untrusted link,
 because join tokens are bearer credentials. The offline game remains
 independent of the Worker.
