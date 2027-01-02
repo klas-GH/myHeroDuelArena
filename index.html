@@ -277,25 +277,25 @@
     <div class="intro-bg" aria-hidden="true"></div>
     <div class="intro-inner">
       <h1 id="intro-title" class="intro-title">MY HERO DUEL ARENA</h1>
-      <div class="intro-tag">Two legions. One champion each. One field.</div>
+      <div class="intro-tag">Lead seven fighters. Move, strike or brace — outthink the other legion.</div>
       <div class="intro-modes" role="group" aria-label="Choose a game mode">
         <button id="mode-select-player" type="button" class="intro-mode chosen" data-game-mode="player">
-          <strong>SOLO SKIRMISH</strong><span>Human vs CPU</span>
+          <strong>SOLO SKIRMISH</strong><span>1 player · vs AI · start here</span>
         </button>
         <button id="mode-select-tutorial" type="button" class="intro-mode" data-game-mode="tutorial">
-          <strong>QUICK TUTORIAL</strong><span>Learn the field in under 2 minutes</span>
+          <strong>QUICK TUTORIAL</strong><span>3 short steps · then practice</span>
         </button>
         <button id="mode-select-hotseat" type="button" class="intro-mode" data-game-mode="hotseat">
-          <strong>LOCAL DUEL</strong><span>Two humans · one device</span>
+          <strong>LOCAL DUEL</strong><span>2 players · one device</span>
         </button>
         <button id="mode-select-tournament" type="button" class="intro-mode" data-game-mode="tournament">
-          <strong>16-TEAM CUP</strong><span>Local elimination tournament</span>
+          <strong>16-TEAM CUP</strong><span>Offline · four rounds</span>
         </button>
         <button id="mode-select-online" type="button" class="intro-mode" data-game-mode="online">
-          <strong>ONLINE 8-CUP</strong><span>Shared 8-seat multiplayer</span>
+          <strong>ONLINE 8-CUP</strong><span>Limited beta · one shared 8-seat cup</span>
         </button>
         <button id="mode-select-skirmish" type="button" class="intro-mode" data-game-mode="skirmish">
-          <strong>ONLINE SKIRMISH</strong><span>Quick 1-v-1 matchmaking</span>
+          <strong>ONLINE SKIRMISH</strong><span>Limited beta · one shared 1-v-1 queue</span>
         </button>
       </div>
       <div id="intro-choose" class="intro-choose">Choose your commander</div>
@@ -343,15 +343,17 @@
           </div>
         </div>
       </div>
-      <div class="intro-foot">Click a portrait to take command; the other leads the Crimson Legion.</div>
+      <div class="intro-foot">Offline: choose a mode and commander, then press START. Quick Tutorial is optional; AI exhibition is in the mode control. Online modes are limited beta.</div>
     </div>
   </div>
 
   <div id="quick-tutorial" class="quick-tutorial hidden" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
     <div class="quick-tutorial-card">
-      <span id="tutorial-progress" class="tutorial-progress">1 / 3</span>
-      <h2 id="tutorial-title">1. Choose a blue fighter</h2>
-      <p id="tutorial-text">Press START, then click one of the blue troops. Blue movement markers show where it can go.</p>
+      <div id="tutorial-announcement" aria-live="polite" aria-atomic="true">
+        <span id="tutorial-progress" class="tutorial-progress">1 / 3</span>
+        <h2 id="tutorial-title">1. Choose a blue fighter</h2>
+        <p id="tutorial-text">Press START, then click one of the blue troops. Blue movement markers show where it can go.</p>
+      </div>
       <div class="quick-tutorial-actions">
         <button id="tutorial-close" class="tutorial-close" type="button">NOT NOW</button>
         <button id="tutorial-next" class="tutorial-next" type="button">NEXT</button>

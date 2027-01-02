@@ -33,9 +33,9 @@ combat rules or saved data formats without first discussing the impact.
 
 - `game.js`: game state, combat, AI, rendering, tournament and browser storage.
 - `shared/rules.js`: rules shared with the online match engine.
-- `online/`: Worker and server-side match logic. Online play is incomplete;
-  consult `online/README.md` before proposing deployment or player-facing
-  readiness claims.
+- `online/`: Worker and server-side match logic. The deployed service is
+  limited beta, not an open public service; consult `online/README.md` before
+  changing or describing it.
 - `index.html` and `style.css`: page structure and responsive presentation.
 - `regression.js`, `smoke_quick.js`, `online/*.test.mjs` and
   `verify_render.js`: gameplay, DOM wiring, Worker/rules and real-browser checks.
@@ -46,6 +46,8 @@ combat rules or saved data formats without first discussing the impact.
 - Preserve existing behavior and browser save compatibility.
 - Add focused tests for new or corrected behavior; do not weaken existing tests.
 - Check keyboard access, reduced motion and narrow screens for UI changes.
+- Do not join or mutate production online lobbies as part of routine tests;
+  coordinate any live multiplayer verification.
 - Keep solo/local play usable offline and do not add analytics or dependencies
   without prior discussion.
 - Do not include generated test output, personal data, credentials or

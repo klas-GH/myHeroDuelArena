@@ -355,7 +355,8 @@ async function main() {
         focus: document.activeElement.id,
         step: document.getElementById('tutorial-progress').textContent,
         heading: document.getElementById('tutorial-title').textContent,
-        instruction: document.getElementById('tutorial-text').textContent
+        instruction: document.getElementById('tutorial-text').textContent,
+        announcementLive: document.getElementById('tutorial-announcement').getAttribute('aria-live') === 'polite'
       };
       document.getElementById('tutorial-next').click();
       const secondStep = document.getElementById('tutorial-progress').textContent;
@@ -392,6 +393,8 @@ async function main() {
     })()`);
 
     assert(tutorialFlow.labelledBy === "tutorial-title", "the quick tutorial dialog has an accessible heading");
+    assert(tutorialFlow.initial.announcementLive,
+      "the tutorial announces changing instructions to assistive technology");
     assert(tutorialFlow.initial.visible && tutorialFlow.initial.focus === "tutorial-close" &&
       tutorialFlow.initial.step === "1 / 3",
       "choosing Quick Tutorial opens the first short instruction and focuses its controls");
@@ -910,9 +913,11 @@ async function main() {
 
     const viewports = [
       { name: "desktop", width: 1280, height: 900 },
+      { name: "short desktop", width: 1280, height: 720 },
       { name: "tablet", width: 820, height: 1180 },
       { name: "phone", width: 390, height: 844 },
-      { name: "small phone", width: 320, height: 640 }
+      { name: "small phone", width: 320, height: 640 },
+      { name: "short landscape", width: 844, height: 390 }
     ];
 
     for (const vp of viewports) {
@@ -943,7 +948,7 @@ async function main() {
         const units = [...document.querySelectorAll('.unit')];
         const layer = document.getElementById('blue-units');
         const lr = layer.getBoundingClientRect();
-        const controls = ['end-turn-button', 'progression-strip', 'ability-button-wrap', 'mode-button']
+        const controls = ['end-turn-button', 'progression-strip', 'ability-button-wrap', 'mode-button', 'online-tournament-button']
           .map(id => document.getElementById(id))
           .filter(Boolean)
           .map(el => {
@@ -952,17 +957,35 @@ async function main() {
           });
         const bodyWasBattleOn = document.body.classList.contains('battle-on');
         document.body.classList.remove('battle-on');
-        const touchTargets = ['end-turn-button', 'turn-cycle', 'difficulty-cycle', 'mode-button', 'tournament-button']
+        const touchTargets = ['end-turn-button', 'turn-cycle', 'difficulty-cycle', 'mode-button', 'tournament-button', 'online-tournament-button']
           .map(id => document.getElementById(id))
           .filter(Boolean)
           .filter(el => el.getClientRects().length > 0)
-          .map(el => ({ id: el.id, height: el.getBoundingClientRect().height }));
+          .map(el => ({
+            id: el.id,
+            width: el.getBoundingClientRect().width,
+            height: el.getBoundingClientRect().height
+          }));
+        const compactHidden = ['tournament-button', 'online-tournament-button'].map(id => ({
+          id,
+          hidden: getComputedStyle(document.getElementById(id)).display === 'none'
+        }));
         if (bodyWasBattleOn) document.body.classList.add('battle-on');
         const intro = document.getElementById('intro');
         const introWasHidden = intro.classList.contains('hidden');
         intro.classList.remove('hidden');
+        const entryChoices = [...intro.querySelectorAll('.intro-mode, .intro-card')].map(el => {
+          const r = el.getBoundingClientRect();
+          return { id: el.id || el.dataset.commander, top: r.top, bottom: r.bottom };
+        });
+        const entryChoicesVisible = entryChoices.every(choice =>
+          choice.top >= -1 && choice.bottom <= intro.clientHeight + 1);
         const entryTargets = [...intro.querySelectorAll('.intro-mode')]
-          .map(el => ({ id: el.id, height: el.getBoundingClientRect().height }));
+          .map(el => ({
+            id: el.id,
+            width: el.getBoundingClientRect().width,
+            height: el.getBoundingClientRect().height
+          }));
         const entryOverflows = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
         if (introWasHidden) intro.classList.add('hidden');
         return {
@@ -974,8 +997,11 @@ async function main() {
           docClientWidth: document.documentElement.clientWidth,
           controls,
           touchTargets,
+          compactHidden,
           entryTargets,
           entryOverflows,
+          entryChoices,
+          entryChoicesVisible,
           unitCount: units.length,
           /* The anchor of a troop has to stay on the field. */
           unitsInsideField: units.every(u => {
@@ -1057,11 +1083,15 @@ async function main() {
       assert(layout.docScrollWidth <= layout.docClientWidth + 1,
         `[${vp.name}] the page does not scroll sideways (${layout.docScrollWidth} > ${layout.docClientWidth})`);
       if (vp.width <= 900) {
-        assert(layout.touchTargets.every(target => target.height >= 44),
+        assert(layout.touchTargets.every(target => target.height >= 44 && target.width >= 44),
           `[${vp.name}] primary controls meet the 44px touch target (${JSON.stringify(layout.touchTargets)})`);
-        assert(layout.entryTargets.every(target => target.height >= 44),
+        assert(layout.compactHidden.every(control => control.hidden),
+          `[${vp.name}] redundant cup shortcuts stay out of the compact footer (${JSON.stringify(layout.compactHidden)})`);
+        assert(layout.entryTargets.every(target => target.height >= 44 && target.width >= 44),
           `[${vp.name}] entry-mode choices meet the 44px touch target (${JSON.stringify(layout.entryTargets)})`);
         assert(layout.entryOverflows === false, `[${vp.name}] the entry screen has no horizontal overflow`);
+        assert(layout.entryChoicesVisible,
+          `[${vp.name}] all mode and commander choices are in view (${JSON.stringify(layout.entryChoices)})`);
       }
       assert(layout.controls.filter(c => c.visible).every(c => c.right <= layout.docClientWidth + 1),
         `[${vp.name}] the visible controls fit the viewport (${JSON.stringify(layout.controls)})`);
